@@ -6,7 +6,16 @@ import 'package:firebase_auth/firebase_auth.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp();
+  await Firebase.initializeApp(
+  options: const FirebaseOptions(
+    apiKey: "AIzaSyAWwwSmlgsYE0QiEaBtNf0S53tO4jE2eTA",
+    authDomain: "yamen-papa.firebaseapp.com",
+    projectId: "yamen-papa",
+    storageBucket: "yamen-papa.firebasestorage.app",
+    messagingSenderId: "924466904394",
+    appId: "1:924466904394:web:043ddc2ace3230048ad5b3",
+  ),
+);  
     runApp(const YemenSuppliersApp());
   } catch (e) {
     runApp(MaterialApp(
