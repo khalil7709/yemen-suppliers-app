@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'dart:io';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,406 +18,598 @@ void main() async {
   runApp(const ShoplyApp());
 }
 
+final FirebaseAuth auth = FirebaseAuth.instance;
+final FirebaseFirestore db = FirebaseFirestore.instance;
+
 class ShoplyApp extends StatelessWidget {
   const ShoplyApp({super.key});
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Shoply',
-      theme: ThemeData(
-        primaryColor: const Color(0xFF0F766E),
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E)),
+    const primaryColor = Color(0xFF0F766E); // اللون الأخضر الغامق
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: MaterialApp(
+        title: 'Shoply | شوبلي',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          primaryColor: primaryColor,
+          scaffoldBackgroundColor: const Color(0xFFF3F5F8),
+          colorScheme: ColorScheme.fromSeed(seedColor: primaryColor, primary: primaryColor),
+          appBarTheme: const AppBarTheme(backgroundColor: primaryColor, foregroundColor: Colors.white, elevation: 0),
+        ),
+        home: const MainShellScreen(),
       ),
-      home: const HomeScreen(),
     );
   }
 }
 
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+class MainShellScreen extends StatefulWidget {
+  const MainShellScreen({super.key});
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  int _index = 0;
-  final List<Widget> _pages = const [ShopHome(), RfqScreen(), EscrowScreen(), AccountScreen()];
+class _MainShellScreenState extends State<MainShellScreen> {
+  int _currentIndex = 0;
+  String _searchQuery = '';
+  String _selectedGov = '';
+  String _currency = 'YER';
+  List<Map<String, dynamic>> _categories = [];
+  List<Map<String, dynamic>> _products = [];
+  List<Map<String, dynamic>> _rfqs = [];
+  List<Map<String, dynamic>> _escrowDeals = [];
+  Map<String, dynamic> _profile = {};
+  Map<String, dynamic> _supplier = {};
+  bool _hasSupplier = false;
+  bool _loading = true;
+
+  final List<String> _fixedCategories = [
+    'مواد غذائية', 'ملابس', 'إلكترونيات', 'مواد بناء', 
+    'أدوات منزلية', 'عطور وتجميل', 'قطع غيار', 'أدوات مكتبية'
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAllData();
+  }
+
+  Future<void> _loadAllData() async {
+    setState(() => _loading = true);
+    try {
+      final catsSnap = await db.collection('categories').get();
+      final prodsSnap = await db.collection('products').get();
+      final rfqsSnap = await db.collection('rfq_requests').where('status', isEqualTo: 'open').get();
+
+      setState(() {
+        _categories = catsSnap.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+        _products = prodsSnap.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+        _rfqs = rfqsSnap.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+      });
+
+      final user = auth.currentUser;
+      if (user != null) {
+        final profDoc = await db.collection('profiles').doc(user.uid).get();
+        final supQuery = await db.collection('suppliers').where('user_id', isEqualTo: user.uid).get();
+        
+        setState(() {
+          _profile = profDoc.exists ? profDoc.data()! : {};
+          _supplier = supQuery.docs.isNotEmpty ? {'id': supQuery.docs.first.id, ...supQuery.docs.first.data()} : {};
+          _hasSupplier = supQuery.docs.isNotEmpty;
+        });
+      }
+    } catch (e) {
+      _toast('تعذر تحميل البيانات: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  String _fmtPrice(dynamic amount, String? curr) {
+    final c = curr ?? _currency;
+    final sym = c == 'USD' ? '\$' : c == 'SAR' ? 'ر.س' : 'ر.ي';
+    return '${amount ?? 0} $sym';
+  }
+
   @override
   Widget build(BuildContext context) {
+    // فلترة المنتجات المعتمدة فقط للعرض في الرئيسية
+    final approvedProducts = _products.where((p) => p['moderation_status'] == 'approved').toList();
+    
+    final filteredProducts = approvedProducts.where((p) {
+      final govOk = _selectedGov.isEmpty || (p['governorate'] ?? '') == _selectedGov;
+      final q = _searchQuery.toLowerCase();
+      final title = (p['title'] ?? '').toString().toLowerCase();
+      final desc = (p['description'] ?? '').toString().toLowerCase();
+      final qOk = q.isEmpty || title.contains(q) || desc.contains(q);
+      return govOk && qOk;
+    }).toList();
+
+    final screens = [
+      _buildHomeTab(filteredProducts),
+      _buildCategoriesTab(),
+      _buildRfqTab(),
+      _buildEscrowTab(),
+      _buildAccountTab(),
+    ];
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Shoply | شوبلي'),
-        backgroundColor: const Color(0xFF0F766E),
-        foregroundColor: Colors.white,
+        title: const Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: Colors.white,
+              child: Text('S', style: TextStyle(color: Color(0xFF0F766E), fontWeight: FontWeight.bold)),
+            ),
+            SizedBox(width: 8),
+            Text('شوبلي | Shoply', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _loadAllData),
+        ],
       ),
-      body: _pages[_index],
+      body: _loading ? const Center(child: CircularProgressIndicator()) : screens[_currentIndex],
       bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _index,
+        currentIndex: _currentIndex,
+        type: BottomNavigationBarType.fixed,
         selectedItemColor: const Color(0xFF0F766E),
         unselectedItemColor: Colors.grey,
-        type: BottomNavigationBarType.fixed,
-        onTap: (i) => setState(() => _index = i),
+        onTap: (i) => setState(() => _currentIndex = i),
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: 'الرئيسية'),
-          BottomNavigationBarItem(icon: Icon(Icons.request_quote), label: 'اطلب سعر'),
+          BottomNavigationBarItem(icon: Icon(Icons.grid_view), label: 'الأقسام'),
+          BottomNavigationBarItem(icon: Icon(Icons.request_quote), label: 'RFQ'),
           BottomNavigationBarItem(icon: Icon(Icons.shield), label: 'الضمان'),
           BottomNavigationBarItem(icon: Icon(Icons.person), label: 'حسابي'),
         ],
       ),
     );
   }
-}
 
-class ShopHome extends StatelessWidget {
-  const ShopHome({super.key});
-  final List<String> cats = const ['مواد غذائية', 'إلكترونيات', 'ملابس', 'مواد بناء', 'أدوات منزلية', 'قطع غيار', 'مستلزمات طبية', 'أخرى'];
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildHomeTab(List<Map<String, dynamic>> homeItems) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       children: [
-        const Text('أهلاً بك في Shoply', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-        const Text('سوق الجملة في اليمن بضمان وسيط'),
-        const SizedBox(height: 16),
-        SizedBox(
-          height: 45,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: cats.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, i) => Chip(label: Text(cats[i])),
+        TextField(
+          decoration: InputDecoration(
+            hintText: 'ابحث عن منتج...',
+            prefixIcon: const Icon(Icons.search),
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
           ),
+          onChanged: (v) => setState(() => _searchQuery = v.trim()),
         ),
-        const SizedBox(height: 16),
-        const Text('منتجات منشورة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 10),
-        StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance.collection('products').where('moderation_status', isEqualTo: 'approved').snapshots(),
-          builder: (context, snap) {
-            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            if (snap.data!.docs.isEmpty) return const Text('لا توجد منتجات منشورة بعد');
-            return Column(
-              children: snap.data!.docs.map((doc) {
-                final d = doc.data() as Map<String, dynamic>;
-                return Card(
-                  child: ListTile(
-                    leading: d['image_url'] != null && d['image_url'].toString().isNotEmpty
-                        ? CachedNetworkImage(imageUrl: d['image_url'], width: 55, height: 55, fit: BoxFit.cover, errorWidget: (c, u, e) => const Icon(Icons.image))
-                        : const Icon(Icons.image, size: 45),
-                    title: Text(d['name'] ?? ''),
-                    subtitle: Text('${d['price'] ?? ''} ر.ي'),
-                  ),
-                );
-              }).toList(),
-            );
-          },
-        ),
+        const SizedBox(height: 12),
+        const Text('عروض الجملة المعتمدة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        const SizedBox(height: 8),
+        if (homeItems.isEmpty)
+          const Center(child: Padding(padding: EdgeInsets.all(20), child: Text('لا توجد منتجات معتمدة حالياً.')))
+        else
+          for (final p in homeItems) _buildProductCard(p),
       ],
     );
   }
-}
 
-class AddProductScreen extends StatefulWidget {
-  const AddProductScreen({super.key});
-  @override
-  State<AddProductScreen> createState() => _AddProductScreenState();
-}
-
-class _AddProductScreenState extends State<AddProductScreen> {
-  final _name = TextEditingController();
-  final _price = TextEditingController();
-  XFile? _image;
-  bool _loading = false;
-
-  Future<void> _pick() async {
-    final img = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (img != null) setState(() => _image = img);
+  Widget _buildProductCard(Map<String, dynamic> p) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        leading: p['image_url'] != null && p['image_url'] != '' 
+            ? Image.network(p['image_url'], width: 50, height: 50, fit: BoxFit.cover) 
+            : const Icon(Icons.inventory_2, size: 40, color: Color(0xFF0F766E)),
+        title: Text(p['title'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text('${_fmtPrice(p['base_price'], p['currency'])} - أقل طلب: ${p['moq']}\nالمورد: ${p['company_name'] ?? ''}'),
+        isThreeLine: true,
+        onTap: () => _openProductSheet(p),
+      ),
+    );
   }
 
-  Future<void> _save() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || _name.text.isEmpty || _price.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('املأ الاسم والسعر')));
-      return;
-    }
-    setState(() => _loading = true);
-    String imageUrl = '';
-    if (_image != null) {
-      final ref = FirebaseStorage.instance.ref().child('products/${DateTime.now().millisecondsSinceEpoch}.jpg');
-      await ref.putFile(File(_image!.path));
-      imageUrl = await ref.getDownloadURL();
-    }
-    await FirebaseFirestore.instance.collection('products').add({
-      'name': _name.text,
-      'price': _price.text,
-      'image_url': imageUrl,
-      'supplier_id': user.uid,
-      'moderation_status': 'pending',
-      'created_at': FieldValue.serverTimestamp(),
-    });
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم ارسال المنتج للمراجعة')));
-      Navigator.pop(context);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('اضافة منتج')),
-      body: ListView(
+  void _openProductSheet(Map<String, dynamic> p) {
+    showModalBottomSheet(
+      context: context,
+      builder: (_) => Padding(
         padding: const EdgeInsets.all(16),
-        children: [
-          GestureDetector(
-            onTap: _pick,
-            child: Container(
-              height: 160,
-              decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(12)),
-              child: _image == null ? const Center(child: Text('اضغط لاختيار صورة المنتج')) : Image.file(File(_image!.path), fit: BoxFit.cover),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(p['title'] ?? '', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F766E))),
+            const SizedBox(height: 8),
+            Text('السعر: ${_fmtPrice(p['base_price'], p['currency'])} | أقل كمية: ${p['moq']}'),
+            Text('المورد: ${p['company_name'] ?? ''} (${p['governorate'] ?? ''})'),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F766E), foregroundColor: Colors.white),
+              icon: const Icon(Icons.shopping_cart),
+              label: const Text('فتح صفقة ضمان'),
+              onPressed: () {
+                Navigator.pop(context);
+                _openCreateEscrowDialog(p);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoriesTab() {
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        for (final cat in _fixedCategories)
+          Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              title: Text(cat, style: const TextStyle(fontWeight: FontWeight.bold)),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () {
+                // فلترة المنتجات حسب القسم
+                final filtered = _products.where((p) => p['category'] == cat && p['moderation_status'] == 'approved').toList();
+                showModalBottomSheet(
+                  context: context,
+                  builder: (_) => ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: filtered.isEmpty 
+                      ? [const Center(child: Text('لا توجد منتجات في هذا القسم'))]
+                      : filtered.map((p) => _buildProductCard(p)).toList(),
+                  ),
+                );
+              },
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _buildRfqTab() {
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('طلبات التسعير (RFQ)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F766E), foregroundColor: Colors.white),
+              onPressed: _openCreateRfqDialog,
+              child: const Text('+ طلب جديد'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_rfqs.isEmpty)
+          const Center(child: Text('لا توجد طلبات حالياً.'))
+        else
+          for (final r in _rfqs)
+            Card(
+              child: ListTile(
+                title: Text(r['title'] ?? ''),
+                subtitle: Text('الكمية: ${r['quantity']} | المحافظة: ${r['delivery_governorate']}'),
+                trailing: _hasSupplier ? TextButton(
+                  onPressed: () => _openRfqOfferDialog(r['id']),
+                  child: const Text('تقديم عرض'),
+                ) : null,
+              ),
+            ),
+      ],
+    );
+  }
+
+  void _openCreateRfqDialog() {
+    final user = auth.currentUser;
+    if (user == null) return _toast('سجل الدخول أولاً');
+    final titleCtrl = TextEditingController();
+    final qtyCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('نشر طلب تسعير'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'المنتج المطلوب')),
+            TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+          ElevatedButton(
+            onPressed: () async {
+              await db.collection('rfq_requests').add({
+                'buyer_id': user.uid,
+                'title': titleCtrl.text.trim(),
+                'quantity': int.tryParse(qtyCtrl.text) ?? 1,
+                'status': 'open',
+                'delivery_governorate': _profile['governorate'] ?? 'صنعاء',
+              });
+              Navigator.pop(context);
+              _loadAllData();
+            },
+            child: const Text('نشر'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openRfqOfferDialog(String rfqId) {
+    final priceCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('تقديم عرض سعر'),
+        content: TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر الوحدة')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+          ElevatedButton(
+            onPressed: () async {
+              await db.collection('rfq_offers').add({
+                'rfq_id': rfqId,
+                'supplier_id': _supplier['id'],
+                'unit_price': double.tryParse(priceCtrl.text) ?? 0,
+              });
+              Navigator.pop(context);
+              _toast('تم تقديم العرض');
+            },
+            child: const Text('إرسال'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEscrowTab() {
+    return const Center(child: Text('صفقات الضمان (Escrow) ستظهر هنا'));
+  }
+
+  void _openCreateEscrowDialog(Map<String, dynamic> product) {
+    final user = auth.currentUser;
+    if (user == null) return _toast('سجل الدخول أولاً');
+    db.collection('escrow_deals').add({
+      'buyer_id': user.uid,
+      'supplier_id': product['supplier_id'],
+      'product_title': product['title'],
+      'total_amount': product['base_price'],
+      'status': 'pending',
+    }).then((_) {
+      _toast('تم فتح صفقة ضمان');
+      _loadAllData();
+    });
+  }
+
+  Widget _buildAccountTab() {
+    final user = auth.currentUser;
+    if (user == null) {
+      return _AuthView(onSuccess: _loadAllData, onToast: _toast);
+    }
+    
+    final isAdmin = _profile['role'] == 'admin' || user.email == 'admin@shoply.com'; // تحديد الأدمن
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.person, color: Color(0xFF0F766E)),
+            title: Text(_profile['full_name'] ?? user.email ?? 'مستخدم'),
+            subtitle: Text('الدور: ${_profile['role'] ?? 'مشتري'}'),
+            trailing: TextButton(
+              onPressed: () async {
+                await auth.signOut();
+                _loadAllData();
+              },
+              child: const Text('خروج'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        
+        // لوحة التاجر
+        if (_hasSupplier) ...[
+          const Text('لوحة التاجر', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 8),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F766E), foregroundColor: Colors.white),
+            icon: const Icon(Icons.add),
+            label: const Text('إضافة منتج جديد'),
+            onPressed: _openAddProductDialog,
+          ),
+          const SizedBox(height: 8),
+          // عرض منتجات التاجر
+          ..._products.where((p) => p['supplier_id'] == _supplier['id']).map((p) => ListTile(
+            title: Text(p['title']),
+            subtitle: Text('الحالة: ${p['moderation_status']}'),
+          )),
           const SizedBox(height: 16),
-          TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم المنتج', border: OutlineInputBorder())),
-          const SizedBox(height: 12),
-          TextField(controller: _price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'السعر ر.ي', border: OutlineInputBorder())),
-          const SizedBox(height: 20),
-          ElevatedButton(onPressed: _loading ? null : _save, child: Text(_loading ? 'جاري الرفع...' : 'ارسال للمراجعة')),
+        ],
+
+        // لوحة الأدمن
+        if (isAdmin) ...[
+          const Text('لوحة الأدمن', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.red)),
+          const SizedBox(height: 8),
+          // عرض المنتجات المعلقة
+          ..._products.where((p) => p['moderation_status'] == 'pending').map((p) => Card(
+            color: Colors.yellow[100],
+            child: ListTile(
+              title: Text(p['title']),
+              subtitle: Text('من: ${p['company_name']}'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.check, color: Colors.green),
+                    onPressed: () async {
+                      await db.collection('products').doc(p['id']).update({'moderation_status': 'approved'});
+                      _loadAllData();
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.red),
+                    onPressed: () async {
+                      await db.collection('products').doc(p['id']).update({'moderation_status': 'rejected'});
+                      _loadAllData();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          )),
+        ],
+      ],
+    );
+  }
+
+  void _openAddProductDialog() {
+    final titleCtrl = TextEditingController();
+    final priceCtrl = TextEditingController();
+    final moqCtrl = TextEditingController();
+    final imgCtrl = TextEditingController();
+    String selectedCat = _fixedCategories[0];
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('إضافة منتج'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'اسم المنتج')),
+              TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'السعر')),
+              TextField(controller: moqCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'أقل كمية MOQ')),
+              TextField(controller: imgCtrl, decoration: const InputDecoration(labelText: 'رابط الصورة (URL)')),
+              DropdownButtonFormField<String>(
+                value: selectedCat,
+                items: _fixedCategories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                onChanged: (v) => selectedCat = v!,
+                decoration: const InputDecoration(labelText: 'القسم'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+          ElevatedButton(
+            onPressed: () async {
+              await db.collection('products').add({
+                'supplier_id': _supplier['id'],
+                'company_name': _supplier['company_name'],
+                'governorate': _supplier['governorate'],
+                'title': titleCtrl.text.trim(),
+                'base_price': double.tryParse(priceCtrl.text) ?? 0,
+                'moq': int.tryParse(moqCtrl.text) ?? 1,
+                'image_url': imgCtrl.text.trim(),
+                'category': selectedCat,
+                'moderation_status': 'pending',
+              });
+              Navigator.pop(context);
+              _toast('تم إرسال المنتج للمراجعة');
+              _loadAllData();
+            },
+            child: const Text('حفظ'),
+          ),
         ],
       ),
     );
   }
 }
 
-class AccountScreen extends StatelessWidget {
-  const AccountScreen({super.key});
+class _AuthView extends StatefulWidget {
+  final VoidCallback onSuccess;
+  final void Function(String) onToast;
+  const _AuthView({required this.onSuccess, required this.onToast});
   @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text('أهلاً بك في Shoply', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: () async {
-                await FirebaseAuth.instance.signInAnonymously();
-              },
-              child: const Text('دخول'),
-            ),
-          ],
-        ),
-      );
-    }
-    return StreamBuilder<DocumentSnapshot>(
-      stream: FirebaseFirestore.instance.collection('profiles').doc(user.uid).snapshots(),
-      builder: (context, snap) {
-        String role = 'buyer';
-        String name = user.email ?? 'مستخدم Shoply';
-        bool isAdmin = false;
-        if (snap.hasData && snap.data!.exists) {
-          final d = snap.data!.data() as Map<String, dynamic>;
-          role = d['role'] ?? 'buyer';
-          name = d['name'] ?? name;
-        }
-        if (user.email == 'a715698920@gmail.com') isAdmin = true;
-        if (isAdmin) return const AdminDashboard();
-        if (role == 'supplier') return MerchantDashboard(userId: user.uid, name: name);
-        return BuyerDashboard(userId: user.uid, name: name);
-      },
-    );
-  }
+  State<_AuthView> createState() => _AuthViewState();
 }
 
-class MerchantDashboard extends StatelessWidget {
-  final String userId;
-  final String name;
-  const MerchantDashboard({super.key, required this.userId, required this.name});
-  String statusText(String? s) {
-    if (s == 'approved') return 'منشور ✅';
-    if (s == 'rejected') return 'مرفوض ❌';
-    return 'قيد المراجعة ⏳';
-  }
-  Color statusColor(String? s) {
-    if (s == 'approved') return Colors.green;
-    if (s == 'rejected') return Colors.red;
-    return Colors.orange;
-  }
+class _AuthViewState extends State<_AuthView> {
+  bool _isSignup = false;
+  String _role = 'buyer';
+  final _emailCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  final _companyCtrl = TextEditingController();
+
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       children: [
-        Text('متجر $name', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        const Text('لوحة التاجر - Shoply'),
-        const SizedBox(height: 16),
-        ElevatedButton.icon(
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddProductScreen())),
-          icon: const Icon(Icons.add),
-          label: const Text('اضافة منتج جديد + صورة'),
-          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F766E), foregroundColor: Colors.white, padding: const EdgeInsets.all(14)),
-        ),
-        const SizedBox(height: 20),
-        const Text('منتجاتي وحالتها', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 10),
-        StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance.collection('products').where('supplier_id', isEqualTo: userId).snapshots(),
-          builder: (context, snap) {
-            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            if (snap.data!.docs.isEmpty) return const Text('ما عندك منتجات بعد');
-            return Column(
-              children: snap.data!.docs.map((doc) {
-                final data = doc.data() as Map<String, dynamic>;
-                final st = data['moderation_status'] as String?;
-                return Card(
-                  child: ListTile(
-                    leading: data['image_url'] != null && data['image_url'].toString().isNotEmpty
-                        ? CachedNetworkImage(imageUrl: data['image_url'], width: 55, height: 55, fit: BoxFit.cover, errorWidget: (c, u, e) => const Icon(Icons.image))
-                        : const Icon(Icons.image, size: 45),
-                    title: Text(data['name'] ?? ''),
-                    subtitle: Text('${data['price'] ?? ''} ر.ي'),
-                    trailing: Text(statusText(st), style: TextStyle(color: statusColor(st), fontWeight: FontWeight.bold)),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              children: [
+                Text(_isSignup ? 'إنشاء حساب' : 'تسجيل الدخول', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                const SizedBox(height: 16),
+                if (_isSignup) ...[
+                  TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'الاسم الكامل')),
+                  DropdownButtonFormField<String>(
+                    value: _role,
+                    items: const [
+                      DropdownMenuItem(value: 'buyer', child: Text('مشتري')),
+                      DropdownMenuItem(value: 'supplier', child: Text('مورد')),
+                    ],
+                    onChanged: (v) => setState(() => _role = v!),
+                    decoration: const InputDecoration(labelText: 'نوع الحساب'),
                   ),
-                );
-              }).toList(),
-            );
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class BuyerDashboard extends StatelessWidget {
-  final String userId;
-  final String name;
-  const BuyerDashboard({super.key, required this.userId, required this.name});
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text('أهلاً $name', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        const Text('حساب متسوق - Shoply'),
-        const SizedBox(height: 16),
-        ListTile(
-          leading: const Icon(Icons.store),
-          title: const Text('تحول لحساب تاجر؟'),
-          subtitle: const Text('سجل كتاجر وابدأ البيع في Shoply'),
-          onTap: () async {
-            await FirebaseFirestore.instance.collection('profiles').doc(userId).set({'role': 'supplier', 'name': name}, SetOptions(merge: true));
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تحويلك لتاجر')));
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class AdminDashboard extends StatefulWidget {
-  const AdminDashboard({super.key});
-  @override
-  State<AdminDashboard> createState() => _AdminDashboardState();
-}
-
-class _AdminDashboardState extends State<AdminDashboard> with SingleTickerProviderStateMixin {
-  late TabController _tab;
-  @override
-  void initState() { super.initState(); _tab = TabController(length: 2, vsync: this); }
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Container(color: const Color(0xFF0F766E), padding: const EdgeInsets.all(16), width: double.infinity, child: const Text('لوحة الأدمن - Shoply 👑', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
-        TabBar(controller: _tab, labelColor: const Color(0xFF0F766E), tabs: const [Tab(text: 'منتجات قيد المراجعة'), Tab(text: 'تجار جدد')]),
-        Expanded(
-          child: TabBarView(
-            controller: _tab,
-            children: [
-              StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance.collection('products').where('moderation_status', isEqualTo: 'pending').snapshots(),
-                builder: (context, snap) {
-                  if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-                  if (snap.data!.docs.isEmpty) return const Center(child: Text('لا توجد منتجات للمراجعة 🎉'));
-                  return ListView(
-                    children: snap.data!.docs.map((doc) {
-                      final d = doc.data() as Map<String, dynamic>;
-                      return Card(
-                        margin: const EdgeInsets.all(8),
-                        child: ListTile(
-                          leading: d['image_url'] != null && d['image_url'].toString().isNotEmpty
-                              ? CachedNetworkImage(imageUrl: d['image_url'], width: 55, height: 55, fit: BoxFit.cover, errorWidget: (c, u, e) => const Icon(Icons.image))
-                              : const Icon(Icons.image, size: 45),
-                          title: Text(d['name'] ?? ''),
-                          subtitle: Text('${d['price'] ?? ''} ر.ي'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(icon: const Icon(Icons.check, color: Colors.green), onPressed: () => FirebaseFirestore.instance.collection('products').doc(doc.id).update({'moderation_status': 'approved'})),
-                              IconButton(icon: const Icon(Icons.close, color: Colors.red), onPressed: () => FirebaseFirestore.instance.collection('products').doc(doc.id).update({'moderation_status': 'rejected'})),
-                            ],
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  );
-                },
-              ),
-              StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance.collection('profiles').where('role', isEqualTo: 'supplier').snapshots(),
-                builder: (context, snap) {
-                  if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-                  if (snap.data!.docs.isEmpty) return const Center(child: Text('لا يوجد تجار بعد'));
-                  return ListView(
-                    children: snap.data!.docs.map((doc) {
-                      final d = doc.data() as Map<String, dynamic>;
-                      return ListTile(title: Text(d['name'] ?? 'تاجر'), leading: const Icon(Icons.store));
-                    }).toList(),
-                  );
-                },
-              ),
-            ],
+                  if (_role == 'supplier') TextField(controller: _companyCtrl, decoration: const InputDecoration(labelText: 'اسم الشركة')),
+                ],
+                TextField(controller: _emailCtrl, decoration: const InputDecoration(labelText: 'البريد الإلكتروني')),
+                TextField(controller: _passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور')),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F766E), foregroundColor: Colors.white),
+                  onPressed: _submit,
+                  child: Text(_isSignup ? 'إنشاء' : 'دخول'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _isSignup = !_isSignup),
+                  child: Text(_isSignup ? 'لديك حساب؟ سجل دخول' : 'ليس لديك حساب؟ أنشئ حساب'),
+                ),
+              ],
+            ),
           ),
         ),
       ],
     );
   }
-}
 
-class RfqScreen extends StatelessWidget {
-  const RfqScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return ListView(padding: const EdgeInsets.all(16), children: const [
-      Text('اطلب عرض سعر RFQ', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-      SizedBox(height: 8),
-      Text('اكتب ايش تحتاج، والتجار في Shoply بيرسلوا لك عروضهم'),
-      SizedBox(height: 16),
-      TextField(decoration: InputDecoration(labelText: 'ايش المنتج اللي تحتاجه؟', border: OutlineInputBorder())),
-      SizedBox(height: 12),
-      TextField(decoration: InputDecoration(labelText: 'الكمية', border: OutlineInputBorder())),
-      SizedBox(height: 12),
-      TextField(decoration: InputDecoration(labelText: 'مدينتك - صنعاء، عدن، المكلا...', border: OutlineInputBorder())),
-    ]);
-  }
-}
-
-class EscrowScreen extends StatelessWidget {
-  const EscrowScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('ضمان Shoply', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-        SizedBox(height: 12),
-        Text('1. تدفع لـ Shoply، مو للتاجر مباشرة'),
-        Text('2. التاجر يرسل البضاعة'),
-        Text('3. تتأكد من البضاعة وتستلمها'),
-        Text('4. نرسل الفلوس للتاجر'),
-      ]),
-    );
+  Future<void> _submit() async {
+    try {
+      if (!_isSignup) {
+        await auth.signInWithEmailAndPassword(email: _emailCtrl.text.trim(), password: _passCtrl.text);
+      } else {
+        final cred = await auth.createUserWithEmailAndPassword(email: _emailCtrl.text.trim(), password: _passCtrl.text);
+        final uid = cred.user?.uid;
+        if (uid != null) {
+          await db.collection('profiles').doc(uid).set({
+            'email': _emailCtrl.text.trim(),
+            'full_name': _nameCtrl.text.trim(),
+            'role': _role,
+          });
+          if (_role == 'supplier') {
+            await db.collection('suppliers').add({
+              'user_id': uid,
+              'company_name': _companyCtrl.text.trim(),
+              'governorate': 'صنعاء',
+            });
+          }
+        }
+      }
+      widget.onSuccess();
+    } catch (e) {
+      widget.onToast('خطأ: $e');
+    }
   }
 }
