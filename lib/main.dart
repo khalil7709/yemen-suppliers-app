@@ -5,8 +5,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'ui.dart';
-import 'store_page.dart';
+import 'ui.dart'; // <-- تم إضافة هذا
+import 'store_page.dart'; // <-- تم إضافة هذا
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +30,20 @@ const String cloudName = 'xdjz61tm';
 const String uploadPreset = 'shoply';
 const String annualFeeText = 'قيمة الاشتراك السنوي: (سيتم تحديدها)';
 const String transferDetailsText = 'بيانات التحويل: (سيتم إضافتها)';
+
+Future<String?> uploadImageToCloudinary() async {
+  final ImagePicker picker = ImagePicker();
+  final XFile? image = await picker.pickImage(source: ImageSource.gallery, imageQuality: 70, maxWidth: 1600);
+  if (image == null) return null;
+  final bytes = await image.readAsBytes();
+  final base64Image = base64Encode(bytes);
+  final url = Uri.parse('https://api.cloudinary.com/v1_1/$cloudName/image/upload');
+  final response = await http.post(url, body: {'file': 'data:image/jpeg;base64,$base64Image', 'upload_preset': uploadPreset});
+  final data = jsonDecode(response.body);
+  final secureUrl = data['secure_url'];
+  if (secureUrl == null) throw Exception('فشل رفع الصورة');
+  return secureUrl.toString();
+}
 
 class ShoplyApp extends StatelessWidget {
   const ShoplyApp({super.key});
@@ -66,7 +80,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
   final String _currency = 'YER';
   List<Map<String, dynamic>> _products = [];
   List<Map<String, dynamic>> _rfqs = [];
-  List<Map<String, dynamic>> _suppliers = [];
   List<Map<String, dynamic>> _reviewSuppliers = [];
   Map<String, dynamic> _profile = {};
   Map<String, dynamic> _supplier = {};
@@ -91,11 +104,9 @@ class _MainShellScreenState extends State<MainShellScreen> {
     try {
       final prodsSnap = await db.collection('products').get();
       final rfqsSnap = await db.collection('rfq_requests').where('status', isEqualTo: 'open').get();
-      final supsSnap = await db.collection('suppliers').get();
 
       final products = prodsSnap.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
       final rfqs = rfqsSnap.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
-      final suppliers = supsSnap.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
 
       Map<String, dynamic> profile = {};
       Map<String, dynamic> supplier = {};
@@ -121,7 +132,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
       setState(() {
         _products = products;
         _rfqs = rfqs;
-        _suppliers = suppliers;
         _profile = profile;
         _supplier = supplier;
         _hasSupplier = hasSupplier;
@@ -139,17 +149,15 @@ class _MainShellScreenState extends State<MainShellScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  String _fmtPrice(dynamic amount, String? curr) {
+    final c = curr ?? _currency;
+    final sym = c == 'USD' ? '\$' : c == 'SAR' ? 'ر.س' : 'ر.ي';
+    return '${amount ?? 0} $sym';
+  }
+
   @override
   Widget build(BuildContext context) {
     final approvedProducts = _products.where((p) => p['moderation_status'] == 'approved').toList();
-    
-    // ترتيب المنتجات المروجة أولاً
-    approvedProducts.sort((a, b) {
-      if (a['is_promoted'] == true && b['is_promoted'] != true) return -1;
-      if (a['is_promoted'] != true && b['is_promoted'] == true) return 1;
-      return 0;
-    });
-
     final filteredProducts = approvedProducts.where((p) {
       final q = _searchQuery.toLowerCase();
       final title = (p['title'] ?? '').toString().toLowerCase();
@@ -197,10 +205,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        // شريط متاجر المول (من تصميم كلود)
-        const StoresStrip(),
-
-        const SizedBox(height: 12),
         TextField(
           decoration: InputDecoration(
             hintText: 'ابحث عن منتج...',
@@ -229,7 +233,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
             itemCount: homeItems.length,
             itemBuilder: (context, index) {
               final p = homeItems[index];
-              // استخدام تصميم كلود الجديد
+              // استخدام تصميم كلود هنا
               return ProductCard(p: p, onTap: () => showProductSheet(context, p));
             },
           ),
@@ -507,45 +511,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
         ..._products.where((p) => p['supplier_id'] == _supplier['id']).map((p) => ListTile(
               title: Text((p['title'] ?? '').toString()),
               subtitle: Text('الحالة: ${p['moderation_status']}'),
-              trailing: p['is_promoted'] == true
-                ? const Icon(Icons.star, color: Colors.amber)
-                : TextButton(
-                    onPressed: () => _requestPromotion(p['id']),
-                    child: const Text('ترويج'),
-                  ),
             )),
       ],
       const SizedBox(height: 16),
     ];
-  }
-
-  void _requestPromotion(String productId) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('طلب ترويج منتج'),
-        content: const Text('لترويج منتجك وإظهاره في المقدمة، يرجى تحويل رسوم الإعلان إلى الحساب التالي:\n\n(بيانات الحساب ستوضع هنا)\n\nثم أرسل صورة الإيصال للإدارة.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final url = await uploadImageToCloudinary();
-              if (url != null) {
-                await db.collection('promotion_requests').add({
-                  'product_id': productId,
-                  'supplier_id': _supplier['id'],
-                  'receipt_url': url,
-                  'status': 'pending',
-                });
-                _toast('تم إرسال طلب الترويج للإدارة');
-              }
-            },
-            child: const Text('رفع إيصال الإعلان'),
-          ),
-        ],
-      ),
-    );
   }
 
   void _openVerificationDialog() {
@@ -642,8 +611,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
 
   List<Widget> _buildAdminSection() {
     final pendingProducts = _products.where((p) => p['moderation_status'] == 'pending').toList();
-    final promotionRequests = _products.where((p) => p['is_promoted'] == true).toList();
-
     return [
       const Text('لوحة الأدمن', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.red)),
       const SizedBox(height: 8),
@@ -670,18 +637,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
               onTap: () => _openAdminReviewDialog(p),
             ),
           )),
-      const SizedBox(height: 12),
-      const Text('منتجات مروجة حالياً', style: TextStyle(fontWeight: FontWeight.bold)),
-      ...promotionRequests.map((p) => ListTile(
-        title: Text(p['title']),
-        trailing: IconButton(
-          icon: const Icon(Icons.cancel, color: Colors.red),
-          onPressed: () async {
-            await db.collection('products').doc(p['id']).update({'is_promoted': false});
-            _loadAllData();
-          },
-        ),
-      )),
     ];
   }
 
@@ -791,7 +746,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
               if (p['image_url'] != null && p['image_url'] != '')
                 Image.network(p['image_url'], height: 150, fit: BoxFit.contain),
               const SizedBox(height: 8),
-              Text('السعر: ${p['base_price']} ${p['currency'] ?? 'YER'}'),
+              Text('السعر: ${_fmtPrice(p['base_price'], p['currency'])}'),
               Text('الكمية: ${p['moq']}'),
               Text('الوصف: ${p['description'] ?? 'لا يوجد'}'),
               Text('القسم: ${p['category']}'),
@@ -905,3 +860,65 @@ class _MainShellScreenState extends State<MainShellScreen> {
                           return;
                         }
                         if (uploadedImageUrl == null) {
+                          _toast('الرجاء اختيار صورة أولاً');
+                          return;
+                        }
+                        try {
+                          await db.collection('products').add({
+                            'supplier_id': _supplier['id'],
+                            'company_name': _supplier['company_name'],
+                            'title': titleCtrl.text.trim(),
+                            'base_price': price,
+                            'moq': int.tryParse(moqCtrl.text) ?? 1,
+                            'image_url': uploadedImageUrl,
+                            'description': descCtrl.text.trim(),
+                            'category': selectedCat,
+                            'moderation_status': 'pending',
+                          });
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          _toast('تم إرسال المنتج للمراجعة');
+                          _loadAllData();
+                        } catch (e) {
+                          _toast('تعذر حفظ المنتج: $e');
+                        }
+                      },
+                child: const Text('حفظ'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AuthView extends StatefulWidget {
+  final VoidCallback onSuccess;
+  final void Function(String) onToast;
+  const _AuthView({required this.onSuccess, required this.onToast});
+  @override
+  State<_AuthView> createState() => _AuthViewState();
+}
+
+class _AuthViewState extends State<_AuthView> {
+  bool _isSignup = false;
+  bool _busy = false;
+  String _role = 'buyer';
+  final _emailCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  final _companyCtrl = TextEditingController();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              children: [
+                Text(_isSignup ? 'إنشاء حساب' : 'تسجيل الدخول', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                const SizedBox(height: 16),
+                if
