@@ -5,7 +5,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:cached_network_image/cached_network_image.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,22 +24,35 @@ void main() async {
 final FirebaseAuth auth = FirebaseAuth.instance;
 final FirebaseFirestore db = FirebaseFirestore.instance;
 
+// إعدادات Cloudinary
 const String cloudName = 'xdjz61tm';
 const String uploadPreset = 'shoply';
+
+// ===== عدّل هذين النصين لاحقاً: قيمة الاشتراك وبيانات التحويل =====
 const String annualFeeText = 'قيمة الاشتراك السنوي: (سيتم تحديدها)';
 const String transferDetailsText = 'بيانات التحويل: (سيتم إضافتها)';
 
+// اختيار صورة من المعرض ورفعها إلى Cloudinary وإرجاع الرابط
 Future<String?> uploadImageToCloudinary() async {
   final ImagePicker picker = ImagePicker();
-  final XFile? image = await picker.pickImage(source: ImageSource.gallery, imageQuality: 70, maxWidth: 1600);
+  final XFile? image = await picker.pickImage(
+    source: ImageSource.gallery,
+    imageQuality: 70,
+    maxWidth: 1600,
+  );
   if (image == null) return null;
   final bytes = await image.readAsBytes();
   final base64Image = base64Encode(bytes);
   final url = Uri.parse('https://api.cloudinary.com/v1_1/$cloudName/image/upload');
-  final response = await http.post(url, body: {'file': 'data:image/jpeg;base64,$base64Image', 'upload_preset': uploadPreset});
+  final response = await http.post(url, body: {
+    'file': 'data:image/jpeg;base64,$base64Image',
+    'upload_preset': uploadPreset,
+  });
   final data = jsonDecode(response.body);
   final secureUrl = data['secure_url'];
-  if (secureUrl == null) throw Exception('فشل رفع الصورة');
+  if (secureUrl == null) {
+    throw Exception('فشل رفع الصورة');
+  }
   return secureUrl.toString();
 }
 
@@ -79,7 +91,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
   final String _currency = 'YER';
   List<Map<String, dynamic>> _products = [];
   List<Map<String, dynamic>> _rfqs = [];
-  List<Map<String, dynamic>> _suppliers = [];
   List<Map<String, dynamic>> _reviewSuppliers = [];
   Map<String, dynamic> _profile = {};
   Map<String, dynamic> _supplier = {};
@@ -91,6 +102,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     'أدوات منزلية', 'عطور وتجميل', 'قطع غيار', 'أدوات مكتبية'
   ];
 
+  // حالة التاجر: pending / under_review / approved / rejected / suspended
   String get _supplierStatus => (_supplier['status'] ?? 'pending').toString();
 
   @override
@@ -104,11 +116,9 @@ class _MainShellScreenState extends State<MainShellScreen> {
     try {
       final prodsSnap = await db.collection('products').get();
       final rfqsSnap = await db.collection('rfq_requests').where('status', isEqualTo: 'open').get();
-      final supsSnap = await db.collection('suppliers').get();
 
       final products = prodsSnap.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
       final rfqs = rfqsSnap.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
-      final suppliers = supsSnap.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
 
       Map<String, dynamic> profile = {};
       Map<String, dynamic> supplier = {};
@@ -134,7 +144,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
       setState(() {
         _products = products;
         _rfqs = rfqs;
-        _suppliers = suppliers;
         _profile = profile;
         _supplier = supplier;
         _hasSupplier = hasSupplier;
@@ -161,12 +170,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
   @override
   Widget build(BuildContext context) {
     final approvedProducts = _products.where((p) => p['moderation_status'] == 'approved').toList();
-    approvedProducts.sort((a, b) {
-      if (a['is_promoted'] == true && b['is_promoted'] != true) return -1;
-      if (a['is_promoted'] != true && b['is_promoted'] == true) return 1;
-      return 0;
-    });
-
     final filteredProducts = approvedProducts.where((p) {
       final q = _searchQuery.toLowerCase();
       final title = (p['title'] ?? '').toString().toLowerCase();
@@ -259,20 +262,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-                    child: p['image_url'] != null && p['image_url'] != ''
-                        ? CachedNetworkImage(imageUrl: p['image_url'], width: double.infinity, fit: BoxFit.cover)
-                        : Container(color: Colors.grey[200], child: const Center(child: Icon(Icons.image, size: 50, color: Colors.grey))),
-                  ),
-                  if (p['is_promoted'] == true)
-                    const Positioned(
-                      top: 8, right: 8,
-                      child: CircleAvatar(backgroundColor: Colors.amber, radius: 12, child: Icon(Icons.star, size: 16, color: Colors.white)),
-                    ),
-                ],
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+                child: p['image_url'] != null && p['image_url'] != ''
+                    ? Image.network(p['image_url'], width: double.infinity, fit: BoxFit.cover)
+                    : Container(
+                        color: Colors.grey[200],
+                        child: const Center(child: Icon(Icons.image, size: 50, color: Colors.grey)),
+                      ),
               ),
             ),
             Padding(
@@ -280,11 +277,22 @@ class _MainShellScreenState extends State<MainShellScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(p['title'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(
+                    p['title'] ?? '',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   const SizedBox(height: 4),
-                  Text(_fmtPrice(p['base_price'], p['currency']), style: const TextStyle(color: Color(0xFF0F766E), fontWeight: FontWeight.bold, fontSize: 16)),
+                  Text(
+                    _fmtPrice(p['base_price'], p['currency']),
+                    style: const TextStyle(color: Color(0xFF0F766E), fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
                   const SizedBox(height: 4),
-                  Text('أقل طلب: ${p['moq']}', style: TextStyle(color: Colors.grey[600], fontSize: 11)),
+                  Text(
+                    'أقل طلب: ${p['moq']}',
+                    style: TextStyle(color: Colors.grey[600], fontSize: 11),
+                  ),
                 ],
               ),
             ),
@@ -306,21 +314,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
             if (p['image_url'] != null && p['image_url'] != '')
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: CachedNetworkImage(imageUrl: p['image_url'], height: 200, fit: BoxFit.contain),
+                child: Image.network(p['image_url'], height: 200, fit: BoxFit.contain),
               ),
             const SizedBox(height: 12),
             Text(p['title'] ?? '', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF0F766E))),
             const SizedBox(height: 8),
             Text('السعر: ${_fmtPrice(p['base_price'], p['currency'])}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             Text('أقل كمية: ${p['moq']}'),
-            const SizedBox(height: 8),
-            InkWell(
-              onTap: () {
-                Navigator.pop(sheetCtx);
-                _openSupplierProfile(p['supplier_id']);
-              },
-              child: Text('المورد: ${p['company_name'] ?? ''} (عرض المتجر)', style: const TextStyle(color: Colors.blue, decoration: TextDecoration.underline)),
-            ),
+            Text('المورد: ${p['company_name'] ?? ''}'),
             const SizedBox(height: 12),
             const Text('الوصف:', style: TextStyle(fontWeight: FontWeight.bold)),
             Text(p['description'] ?? 'لا يوجد وصف'),
@@ -335,47 +336,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
               },
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  void _openSupplierProfile(String supplierId) {
-    final supplierProducts = _products.where((p) => p['supplier_id'] == supplierId && p['moderation_status'] == 'approved').toList();
-    final supplierInfo = _suppliers.firstWhere((s) => s['id'] == supplierId, orElse: () => {});
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.9,
-        minChildSize: 0.5,
-        maxChildSize: 0.95,
-        builder: (_, controller) => Container(
-          padding: const EdgeInsets.all(16),
-          decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-          child: Column(
-            children: [
-              Text(supplierInfo['company_name'] ?? 'متجر', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F766E))),
-              Text('رقم التواصل: ${supplierInfo['phone'] ?? 'غير متوفر'}'),
-              const Divider(),
-              Expanded(
-                child: GridView.builder(
-                  controller: controller,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    childAspectRatio: 0.75,
-                  ),
-                  itemCount: supplierProducts.length,
-                  itemBuilder: (context, index) {
-                    return _buildProductCard(supplierProducts[index]);
-                  },
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -542,6 +502,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
     }
   }
 
+  // ======================= تبويب الحساب =======================
+
   Widget _buildAccountTab() {
     final user = auth.currentUser;
     if (user == null) {
@@ -651,45 +613,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
         ..._products.where((p) => p['supplier_id'] == _supplier['id']).map((p) => ListTile(
               title: Text((p['title'] ?? '').toString()),
               subtitle: Text('الحالة: ${p['moderation_status']}'),
-              trailing: p['is_promoted'] == true
-                ? const Icon(Icons.star, color: Colors.amber)
-                : TextButton(
-                    onPressed: () => _requestPromotion(p['id']),
-                    child: const Text('ترويج'),
-                  ),
             )),
       ],
       const SizedBox(height: 16),
     ];
-  }
-
-  void _requestPromotion(String productId) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('طلب ترويج منتج'),
-        content: const Text('لترويج منتجك وإظهاره في المقدمة، يرجى تحويل رسوم الإعلان إلى الحساب التالي:\n\n(بيانات الحساب ستوضع هنا)\n\nثم أرسل صورة الإيصال للإدارة.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final url = await uploadImageToCloudinary();
-              if (url != null) {
-                await db.collection('promotion_requests').add({
-                  'product_id': productId,
-                  'supplier_id': _supplier['id'],
-                  'receipt_url': url,
-                  'status': 'pending',
-                });
-                _toast('تم إرسال طلب الترويج للإدارة');
-              }
-            },
-            child: const Text('رفع إيصال الإعلان'),
-          ),
-        ],
-      ),
-    );
   }
 
   void _openVerificationDialog() {
@@ -784,10 +711,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
     );
   }
 
+  // ======================= لوحة الأدمن =======================
+
   List<Widget> _buildAdminSection() {
     final pendingProducts = _products.where((p) => p['moderation_status'] == 'pending').toList();
-    final promotionRequests = _products.where((p) => p['is_promoted'] == true).toList();
-
     return [
       const Text('لوحة الأدمن', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.red)),
       const SizedBox(height: 8),
@@ -814,18 +741,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
               onTap: () => _openAdminReviewDialog(p),
             ),
           )),
-      const SizedBox(height: 12),
-      const Text('منتجات مروجة حالياً', style: TextStyle(fontWeight: FontWeight.bold)),
-      ...promotionRequests.map((p) => ListTile(
-        title: Text(p['title']),
-        trailing: IconButton(
-          icon: const Icon(Icons.cancel, color: Colors.red),
-          onPressed: () async {
-            await db.collection('products').doc(p['id']).update({'is_promoted': false});
-            _loadAllData();
-          },
-        ),
-      )),
     ];
   }
 
@@ -971,6 +886,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
     }
   }
 
+  // ======================= إضافة منتج =======================
+
   void _openAddProductDialog() {
     if (_supplierStatus != 'approved') {
       _toast('يجب توثيق حسابك أولاً');
@@ -1063,7 +980,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
                             'description': descCtrl.text.trim(),
                             'category': selectedCat,
                             'moderation_status': 'pending',
-                            'is_promoted': false,
                           });
                           if (ctx.mounted) Navigator.pop(ctx);
                           _toast('تم إرسال المنتج للمراجعة');
@@ -1081,6 +997,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
     );
   }
 }
+
+// ======================= شاشة الدخول والتسجيل =======================
 
 class _AuthView extends StatefulWidget {
   final VoidCallback onSuccess;
