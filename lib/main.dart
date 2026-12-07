@@ -5,6 +5,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'ui.dart';
+import 'store_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
