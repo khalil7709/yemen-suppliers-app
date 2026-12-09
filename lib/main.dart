@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'core/constants.dart';
-import 'core/utils.dart';
+import 'constants.dart';
+import 'utils.dart';
 import 'screens/shell_screen.dart';
 
 void main() async {
