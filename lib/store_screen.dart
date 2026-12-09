@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../core/constants.dart';
-import '../core/utils.dart';
-import '../widgets/product_widgets.dart';
+import 'constants.dart';
+import 'utils.dart';
+import 'product_widgets.dart';
 
 // صفحة المتجر: بيانات التاجر وكل منتجاته المعتمدة
 class StoreScreen extends StatefulWidget {

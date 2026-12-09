@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'constants.dart';
 import 'utils.dart';
-import 'screens/shell_screen.dart';
+import 'shell_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();

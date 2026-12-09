@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../core/app_data.dart';
-import '../core/constants.dart';
-import '../core/utils.dart';
-import '../dialogs/admin_dialogs.dart';
-import '../dialogs/supplier_dialogs.dart';
+import 'app_data.dart';
+import 'constants.dart';
+import 'utils.dart';
+import 'admin_dialogs.dart';
+import 'supplier_dialogs.dart';
 import 'auth_screen.dart';
 import 'legal_screen.dart';
 import 'store_screen.dart';

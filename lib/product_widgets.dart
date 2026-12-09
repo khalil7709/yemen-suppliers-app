@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../core/constants.dart';
-import '../core/utils.dart';
-import '../screens/store_screen.dart';
+import 'constants.dart';
+import 'utils.dart';
+import 'store_screen.dart';
 
 class ProductCard extends StatelessWidget {
   final Json product;

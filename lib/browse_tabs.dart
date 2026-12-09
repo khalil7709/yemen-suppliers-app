@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../core/app_data.dart';
-import '../core/constants.dart';
-import '../widgets/product_widgets.dart';
+import 'app_data.dart';
+import 'constants.dart';
+import 'product_widgets.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key});

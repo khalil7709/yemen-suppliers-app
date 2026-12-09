@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../core/app_data.dart';
-import '../core/constants.dart';
-import '../core/utils.dart';
+import 'app_data.dart';
+import 'constants.dart';
+import 'utils.dart';
 
 // ---------- رفع وثائق التوثيق ----------
 void showVerificationDialog(BuildContext context) {

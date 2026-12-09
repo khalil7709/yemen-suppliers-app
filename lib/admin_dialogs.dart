@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../core/app_data.dart';
-import '../core/utils.dart';
+import 'app_data.dart';
+import 'utils.dart';
 
 // ---------- نافذة عامة لكتابة السبب ----------
 void askReason(

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../core/app_data.dart';
-import '../core/constants.dart';
+import 'app_data.dart';
+import 'constants.dart';
 import 'account_tab.dart';
 import 'browse_tabs.dart';
 import 'escrow_tab.dart';
