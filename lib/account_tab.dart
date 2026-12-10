@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'app_data.dart';
-import 'constants.dart';
-import 'utils.dart';
 import 'admin_dialogs.dart';
-import 'supplier_dialogs.dart';
+import 'app_data.dart';
 import 'auth_screen.dart';
+import 'chat_screens.dart';
+import 'constants.dart';
 import 'legal_screen.dart';
 import 'store_screen.dart';
+import 'supplier_dialogs.dart';
+import 'ui_widgets.dart';
+import 'utils.dart';
 
 class AccountTab extends StatelessWidget {
   const AccountTab({super.key});
@@ -17,6 +19,41 @@ class AccountTab extends StatelessWidget {
     final user = auth.currentUser;
     if (user == null) return const AuthView();
     final profile = appData.profile;
+    final approved = appData.hasSupplier && appData.supplierStatus == 'approved';
+
+    final tiles = <Widget>[
+      ActionTile(
+        icon: Icons.chat_bubble_outline,
+        label: 'الرسائل',
+        color: Colors.indigo,
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InboxScreen())),
+      ),
+      if (approved) ...[
+        ActionTile(icon: Icons.add_box, label: 'إضافة منتج', onTap: () => showProductFormDialog(context)),
+        ActionTile(icon: Icons.storefront, label: 'بيانات المتجر', color: Colors.teal, onTap: () => showStoreEditDialog(context)),
+        ActionTile(
+          icon: Icons.visibility,
+          label: 'عرض متجري',
+          color: Colors.deepPurple,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => StoreScreen(
+                supplierId: appData.supplierId,
+                fallbackName: (appData.supplier['company_name'] ?? '').toString(),
+              ),
+            ),
+          ),
+        ),
+      ],
+      if (appData.isAdmin) ActionTile(icon: Icons.settings, label: 'إعدادات المنصة', color: Colors.red, onTap: () => showSettingsDialog(context)),
+      ActionTile(
+        icon: Icons.description_outlined,
+        label: 'الشروط والخصوصية',
+        color: Colors.blueGrey,
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LegalScreen())),
+      ),
+    ];
 
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -36,16 +73,12 @@ class AccountTab extends StatelessWidget {
           ),
         ),
         if (!user.emailVerified) _verifyCard(user),
+        if (appData.hasSupplier) _supplierStatusCard(context),
         const SizedBox(height: 8),
-        if (appData.hasSupplier) ..._supplierSection(context),
+        tilesGrid(tiles),
+        const SizedBox(height: 16),
+        if (approved) ..._supplierProducts(context),
         if (appData.isAdmin) ..._adminSection(context),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.description_outlined),
-            title: const Text('الشروط والأحكام وسياسة الخصوصية'),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LegalScreen())),
-          ),
-        ),
       ],
     );
   }
@@ -73,13 +106,12 @@ class AccountTab extends StatelessWidget {
   }
 
   // ======================= لوحة التاجر =======================
-  List<Widget> _supplierSection(BuildContext context) {
+  Widget _supplierStatusCard(BuildContext context) {
     final status = appData.supplierStatus;
     final reason = (appData.supplier['rejection_reason'] ?? '').toString();
 
-    Widget statusCard;
     if (status == 'approved') {
-      statusCard = Card(
+      return Card(
         color: Colors.green[50],
         child: const ListTile(
           leading: Icon(Icons.verified, color: Colors.green),
@@ -87,17 +119,19 @@ class AccountTab extends StatelessWidget {
           subtitle: Text('يمكنك الآن نشر منتجاتك.'),
         ),
       );
-    } else if (status == 'under_review') {
-      statusCard = Card(
+    }
+    if (status == 'under_review') {
+      return Card(
         color: Colors.orange[50],
         child: const ListTile(
           leading: Icon(Icons.hourglass_top, color: Colors.orange),
           title: Text('وثائقك قيد المراجعة', style: TextStyle(fontWeight: FontWeight.bold)),
-          subtitle: Text('سيتم إشعارك بالنتيجة بعد مراجعة الإدارة.'),
+          subtitle: Text('ستتصل بك الإدارة للتحقق، وسيصلك القرار بعد المراجعة.'),
         ),
       );
-    } else if (status == 'suspended') {
-      statusCard = Card(
+    }
+    if (status == 'suspended') {
+      return Card(
         color: Colors.red[50],
         child: ListTile(
           leading: const Icon(Icons.block, color: Colors.red),
@@ -105,97 +139,144 @@ class AccountTab extends StatelessWidget {
           subtitle: Text(reason.isEmpty ? 'تواصل مع الإدارة.' : 'السبب: $reason'),
         ),
       );
-    } else {
-      final rejected = status == 'rejected';
-      statusCard = Card(
-        color: rejected ? Colors.red[50] : Colors.blue[50],
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(rejected ? 'تم رفض طلب التوثيق' : 'أكمل توثيق حسابك', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              if (rejected && reason.isNotEmpty) Text('السبب: $reason'),
-              const SizedBox(height: 6),
-              const Text('لا يمكنك نشر منتجات قبل توثيق حسابك. المطلوب: صورة السجل التجاري، صورة الهوية، وإيصال دفع رسوم الاشتراك.'),
-              const SizedBox(height: 8),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
-                icon: const Icon(Icons.upload_file),
-                label: Text(rejected ? 'إعادة إرسال الوثائق' : 'رفع وثائق التوثيق'),
-                onPressed: () => showVerificationDialog(context),
-              ),
-            ],
-          ),
-        ),
-      );
     }
-
-    return [
-      const Text('لوحة التاجر', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-      const SizedBox(height: 8),
-      statusCard,
-      if (status == 'approved') ...[
-        const SizedBox(height: 8),
-        Row(
+    final rejected = status == 'rejected';
+    return Card(
+      color: rejected ? Colors.red[50] : Colors.blue[50],
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
-                icon: const Icon(Icons.add),
-                label: const Text('إضافة منتج'),
-                onPressed: () => showProductFormDialog(context),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.storefront),
-                label: const Text('بيانات المتجر'),
-                onPressed: () => showStoreEditDialog(context),
-              ),
+            Text(rejected ? 'تم رفض طلب التوثيق' : 'أكمل توثيق حسابك', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            if (rejected && reason.isNotEmpty) Text('السبب: $reason'),
+            const SizedBox(height: 6),
+            const Text('لا يمكنك نشر منتجات قبل توثيق حسابك. المطلوب: صورة السجل التجاري، صورة الهوية، وإيصال دفع رسوم الاشتراك.'),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+              icon: const Icon(Icons.upload_file),
+              label: Text(rejected ? 'إعادة إرسال الوثائق' : 'رفع وثائق التوثيق'),
+              onPressed: () => showVerificationDialog(context),
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.visibility),
-          label: const Text('عرض متجري كما يراه المشتري'),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => StoreScreen(
-                supplierId: appData.supplierId,
-                fallbackName: (appData.supplier['company_name'] ?? '').toString(),
-              ),
-            ),
+      ),
+    );
+  }
+
+  List<Widget> _supplierProducts(BuildContext context) {
+    final pendingDeals = appData.sellerDeals.where((d) => d['status'] == 'paid').length;
+    return [
+      Row(
+        children: [
+          const Text('منتجاتي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(width: 8),
+          StatusChip(label: '${appData.myProducts.length} منتج', color: kPrimary),
+          if (pendingDeals > 0) ...[
+            const SizedBox(width: 6),
+            StatusChip(label: '$pendingDeals طلب بانتظار الشحن', color: Colors.orange),
+          ],
+        ],
+      ),
+      const SizedBox(height: 8),
+      if (appData.myProducts.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('لم تضف منتجات بعد.')),
+      if (appData.myProducts.isNotEmpty)
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            childAspectRatio: 0.68,
           ),
+          itemCount: appData.myProducts.length,
+          itemBuilder: (context, i) => _myProductCard(context, appData.myProducts[i]),
         ),
-        const SizedBox(height: 12),
-        const Text('منتجاتي', style: TextStyle(fontWeight: FontWeight.bold)),
-        if (appData.myProducts.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('لم تضف منتجات بعد.')),
-        ...appData.myProducts.map((p) => Card(
-              child: ListTile(
-                title: Text((p['title'] ?? '').toString()),
-                subtitle: Text('الحالة: ${productStatusLabel(p['moderation_status']?.toString())}'),
-                trailing: PopupMenuButton<String>(
-                  onSelected: (v) {
-                    if (v == 'edit') {
-                      showProductFormDialog(context, product: p);
-                    } else {
-                      confirmDeleteProduct(context, p);
-                    }
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('تعديل')),
-                    PopupMenuItem(value: 'delete', child: Text('حذف')),
-                  ],
-                ),
-              ),
-            )),
-      ],
       const SizedBox(height: 16),
     ];
+  }
+
+  // بطاقة منتج التاجر: صورة + الاسم + السعر + الحالة + قائمة تعديل/حذف
+  Widget _myProductCard(BuildContext context, Json p) {
+    final img = (p['image_url'] ?? '').toString();
+    final status = p['moderation_status']?.toString();
+    final Color color = status == 'approved'
+        ? Colors.green
+        : (status == 'rejected' || status == 'suspended')
+            ? Colors.red
+            : Colors.orange;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                img.isNotEmpty
+                    ? Image.network(
+                        img,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image, color: Colors.grey)),
+                      )
+                    : Container(
+                        color: Colors.grey[200],
+                        child: const Center(child: Icon(Icons.image, size: 40, color: Colors.grey)),
+                      ),
+                Positioned(
+                  top: 4,
+                  left: 4,
+                  child: Container(
+                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                    child: PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      iconSize: 20,
+                      onSelected: (v) {
+                        if (v == 'edit') {
+                          showProductFormDialog(context, product: p);
+                        } else {
+                          confirmDeleteProduct(context, p);
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'edit', child: Text('تعديل')),
+                        PopupMenuItem(value: 'delete', child: Text('حذف')),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  (p['title'] ?? '').toString(),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  fmtPrice(p['base_price'], p['currency']?.toString()),
+                  style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+                const SizedBox(height: 4),
+                StatusChip(label: productStatusLabel(status), color: color),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   // ======================= لوحة الأدمن =======================
@@ -203,13 +284,24 @@ class AccountTab extends StatelessWidget {
     return [
       const Text('لوحة الأدمن', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.red)),
       const SizedBox(height: 8),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          StatusChip(label: 'طلبات توثيق: ${appData.reviewSuppliers.length}', color: Colors.orange),
+          StatusChip(label: 'منتجات للمراجعة: ${appData.pendingProducts.length}', color: Colors.amber[800]!),
+          StatusChip(label: 'صفقات تحتاج إجراء: ${appData.adminActionCount}', color: Colors.red),
+          StatusChip(label: 'تجار موثّقون: ${appData.approvedSuppliers.length}', color: Colors.green),
+        ],
+      ),
+      const SizedBox(height: 12),
       const Text('طلبات توثيق التجار', style: TextStyle(fontWeight: FontWeight.bold)),
       if (appData.reviewSuppliers.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('لا توجد طلبات توثيق حالياً.')),
       ...appData.reviewSuppliers.map((s) => Card(
             color: Colors.orange[50],
             child: ListTile(
               title: Text((s['company_name'] ?? '').toString()),
-              subtitle: const Text('اضغط للمراجعة'),
+              subtitle: Text('هاتف: ${(s['phone'] ?? 'غير مسجل')}  •  اضغط للمراجعة'),
               onTap: () => showSupplierReviewDialog(context, s),
             ),
           )),
@@ -231,6 +323,7 @@ class AccountTab extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.verified, color: Colors.green),
               title: Text((s['company_name'] ?? '').toString()),
+              subtitle: Text('هاتف: ${(s['phone'] ?? 'غير مسجل')}'),
               trailing: TextButton(
                 onPressed: () => showSuspendDialog(context, s),
                 child: const Text('إيقاف', style: TextStyle(color: Colors.red)),

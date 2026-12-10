@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'constants.dart';
 import 'utils.dart';
+import 'chat_screens.dart';
+import 'deals_service.dart';
 import 'store_screen.dart';
 
 class ProductCard extends StatelessWidget {
@@ -107,13 +109,28 @@ void showProductDetails(BuildContext context, Json p, {bool showStoreButton = tr
                 },
               ),
             const SizedBox(height: 8),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
-              icon: const Icon(Icons.shopping_cart),
-              label: const Text('فتح صفقة ضمان'),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: const Text('مراسلة التاجر'),
               onPressed: () {
                 Navigator.pop(sheetCtx);
-                createEscrowDeal(p);
+                openChatWithSupplier(
+                  context,
+                  supplierId: (p['supplier_id'] ?? '').toString(),
+                  supplierUid: (p['owner_uid'] ?? '').toString(),
+                  supplierName: (p['company_name'] ?? '').toString(),
+                  productTitle: (p['title'] ?? '').toString(),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
+              icon: const Icon(Icons.shield),
+              label: const Text('شراء بالضمان'),
+              onPressed: () {
+                Navigator.pop(sheetCtx);
+                showBuyDialog(context, p);
               },
             ),
           ],
@@ -121,25 +138,4 @@ void showProductDetails(BuildContext context, Json p, {bool showStoreButton = tr
       ),
     ),
   );
-}
-
-// سيتم استبدال هذه الدالة بنظام الضمان الكامل في الدفعة الثانية
-Future<void> createEscrowDeal(Json product) async {
-  final user = auth.currentUser;
-  if (user == null) {
-    toast('سجل الدخول أولاً');
-    return;
-  }
-  try {
-    await db.collection('escrow_deals').add({
-      'buyer_id': user.uid,
-      'supplier_id': product['supplier_id'],
-      'product_title': product['title'],
-      'total_amount': product['base_price'],
-      'status': 'pending',
-    });
-    toast('تم فتح صفقة ضمان');
-  } catch (e) {
-    toast('تعذر فتح الصفقة: $e');
-  }
 }

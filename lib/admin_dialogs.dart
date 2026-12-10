@@ -64,6 +64,15 @@ void showSupplierReviewDialog(BuildContext context, Json s) {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Row(
+              children: [
+                Expanded(child: Text('هاتف التاجر: ${(s['phone'] ?? '').toString().isEmpty ? 'غير مسجل' : s['phone']}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                if ((s['phone'] ?? '').toString().isNotEmpty)
+                  IconButton(icon: const Icon(Icons.copy, size: 18), onPressed: () => copyText(s['phone'].toString())),
+              ],
+            ),
+            const Text('اتصل بالتاجر واسأله عن تجارته قبل القبول.', style: TextStyle(fontSize: 12)),
+            const SizedBox(height: 10),
             docView('السجل التجاري', docs['commercial_register']),
             docView('الهوية', docs['national_id']),
             docView('إيصال دفع الرسوم', docs['fee_receipt']),
@@ -214,4 +223,57 @@ Future<void> setProductStatus(String id, String status) async {
   } catch (e) {
     toast('تعذر تنفيذ العملية: $e');
   }
+}
+
+// ---------- إعدادات المنصة ----------
+void showSettingsDialog(BuildContext context) {
+  final commCtrl = TextEditingController(text: fmtMoney(appData.commissionPercent));
+  final feeCtrl = TextEditingController(text: (appData.settings['annual_fee_text'] ?? '').toString());
+  final transCtrl = TextEditingController(text: (appData.settings['transfer_details'] ?? '').toString());
+  showDialog(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('إعدادات المنصة'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: commCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'نسبة العمولة % (من كل صفقة)'),
+            ),
+            TextField(controller: feeCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'نص رسوم الاشتراك السنوي')),
+            TextField(controller: transCtrl, maxLines: 4, decoration: const InputDecoration(labelText: 'بيانات التحويل (حساب المنصة)')),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+        ElevatedButton(
+          onPressed: () async {
+            final pct = double.tryParse(normalizeDigits(commCtrl.text.trim()));
+            if (pct == null || pct < 0 || pct > 50) {
+              toast('اكتب نسبة عمولة صحيحة بين 0 و 50');
+              return;
+            }
+            try {
+              await db.collection('settings').doc('app').set({
+                'commission_percent': pct,
+                'annual_fee_text': feeCtrl.text.trim(),
+                'transfer_details': transCtrl.text.trim(),
+                'updated_at': FieldValue.serverTimestamp(),
+              }, SetOptions(merge: true));
+              if (ctx.mounted) Navigator.pop(ctx);
+              toast('تم حفظ الإعدادات');
+              await appData.load();
+            } catch (e) {
+              toast('تعذر الحفظ: $e');
+            }
+          },
+          child: const Text('حفظ'),
+        ),
+      ],
+    ),
+  );
 }

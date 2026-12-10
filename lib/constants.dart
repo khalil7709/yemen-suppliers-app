@@ -6,9 +6,6 @@ const Color kPrimary = Color(0xFF0F766E);
 const String cloudName = 'xdjz61tm';
 const String uploadPreset = 'shoply';
 
-// عدّل هذين النصين: قيمة الاشتراك وبيانات التحويل
-const String annualFeeText = 'قيمة الاشتراك السنوي: (سيتم تحديدها)';
-const String transferDetailsText = 'بيانات التحويل: (سيتم إضافتها)';
 
 const List<String> kCategories = [
   'مواد غذائية',
@@ -20,3 +17,6 @@ const List<String> kCategories = [
   'قطع غيار',
   'أدوات مكتبية',
 ];
+
+// نسبة العمولة الافتراضية إلى أن تحددها من إعدادات المنصة
+const num kDefaultCommissionPercent = 5;

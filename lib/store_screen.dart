@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'chat_screens.dart';
 import 'constants.dart';
 import 'utils.dart';
 import 'product_widgets.dart';
@@ -94,6 +95,20 @@ class _StoreScreenState extends State<StoreScreen> {
                               if (city.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('المدينة: $city')),
                               if (desc.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(desc)),
                               Padding(padding: const EdgeInsets.only(top: 6), child: Text('عدد المنتجات: ${_products.length}', style: TextStyle(color: Colors.grey[600]))),
+                              if ((_store?['owner_uid'] ?? '').toString().isNotEmpty && _store?['owner_uid'] != auth.currentUser?.uid)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: OutlinedButton.icon(
+                                    icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                                    label: const Text('مراسلة المتجر'),
+                                    onPressed: () => openChatWithSupplier(
+                                      context,
+                                      supplierId: widget.supplierId,
+                                      supplierUid: _store!['owner_uid'].toString(),
+                                      supplierName: name,
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),

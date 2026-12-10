@@ -30,8 +30,8 @@ void showVerificationDialog(BuildContext context) {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(annualFeeText),
-                const Text(transferDetailsText),
+                Text(appData.annualFeeText),
+                Text(appData.transferDetails),
                 const SizedBox(height: 12),
                 for (final key in docs.keys) ...[
                   OutlinedButton.icon(

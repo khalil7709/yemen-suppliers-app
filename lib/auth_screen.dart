@@ -20,6 +20,7 @@ class _AuthViewState extends State<AuthView> {
   final _passCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
   final _companyCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
 
   @override
   void dispose() {
@@ -27,6 +28,7 @@ class _AuthViewState extends State<AuthView> {
     _passCtrl.dispose();
     _nameCtrl.dispose();
     _companyCtrl.dispose();
+    _phoneCtrl.dispose();
     super.dispose();
   }
 
@@ -54,6 +56,14 @@ class _AuthViewState extends State<AuthView> {
                     decoration: const InputDecoration(labelText: 'نوع الحساب'),
                   ),
                   if (_role == 'supplier') TextField(controller: _companyCtrl, decoration: const InputDecoration(labelText: 'اسم الشركة')),
+                  TextField(
+                    controller: _phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      labelText: 'رقم الهاتف',
+                      helperText: _role == 'supplier' ? 'ستتصل بك الإدارة على هذا الرقم للتحقق من تجارتك' : null,
+                    ),
+                  ),
                 ],
                 TextField(controller: _emailCtrl, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'البريد الإلكتروني')),
                 TextField(controller: _passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور')),
@@ -122,6 +132,10 @@ class _AuthViewState extends State<AuthView> {
         toast('اكتب اسم الشركة');
         return;
       }
+      if (cleanPhone(_phoneCtrl.text) == null) {
+        toast('اكتب رقم هاتف صحيحاً');
+        return;
+      }
       if (!_accepted) {
         toast('يجب الموافقة على الشروط والأحكام');
         return;
@@ -139,6 +153,7 @@ class _AuthViewState extends State<AuthView> {
             'email': email,
             'full_name': _nameCtrl.text.trim(),
             'role': _role,
+            'phone': cleanPhone(_phoneCtrl.text),
             'accepted_terms': true,
             'accepted_terms_at': FieldValue.serverTimestamp(),
           });
@@ -146,6 +161,7 @@ class _AuthViewState extends State<AuthView> {
             await db.collection('suppliers').add({
               'user_id': user.uid,
               'company_name': _companyCtrl.text.trim(),
+              'phone': cleanPhone(_phoneCtrl.text),
               'status': 'pending',
             });
           }
