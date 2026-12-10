@@ -49,12 +49,13 @@ String productStatusLabel(String? s) {
 }
 
 // اختيار صورة من المعرض ورفعها إلى Cloudinary وإرجاع الرابط
-Future<String?> uploadImageToCloudinary() async {
+// highQuality: للوثائق والإيصالات (جودة أعلى ليسهل قراءتها)
+Future<String?> uploadImageToCloudinary({bool highQuality = false}) async {
   final ImagePicker picker = ImagePicker();
   final XFile? image = await picker.pickImage(
     source: ImageSource.gallery,
-    imageQuality: 70,
-    maxWidth: 1600,
+    imageQuality: highQuality ? 92 : 70,
+    maxWidth: highQuality ? 2600 : 1600,
   );
   if (image == null) return null;
   final bytes = await image.readAsBytes();

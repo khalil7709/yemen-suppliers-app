@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'app_data.dart';
+import 'ui_widgets.dart';
 import 'utils.dart';
 
 // ---------- نافذة عامة لكتابة السبب ----------
@@ -50,7 +51,7 @@ void showSupplierReviewDialog(BuildContext context, Json s) {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        if (u.isNotEmpty) Image.network(u, height: 150, fit: BoxFit.contain) else const Text('غير مرفوعة'),
+        if (u.isNotEmpty) tapImage(context, u, height: 220) else const Text('غير مرفوعة'),
         const SizedBox(height: 10),
       ],
     );
@@ -71,7 +72,7 @@ void showSupplierReviewDialog(BuildContext context, Json s) {
                   IconButton(icon: const Icon(Icons.copy, size: 18), onPressed: () => copyText(s['phone'].toString())),
               ],
             ),
-            const Text('اتصل بالتاجر واسأله عن تجارته قبل القبول.', style: TextStyle(fontSize: 12)),
+            const Text('اتصل بالتاجر واسأله عن تجارته قبل القبول. اضغط على أي صورة لفتحها بالحجم الكامل.', style: TextStyle(fontSize: 12)),
             const SizedBox(height: 10),
             docView('السجل التجاري', docs['commercial_register']),
             docView('الهوية', docs['national_id']),
@@ -185,7 +186,7 @@ void showProductReviewDialog(BuildContext context, Json p) {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (img.isNotEmpty) Image.network(img, height: 150, fit: BoxFit.contain),
+            if (img.isNotEmpty) tapImage(context, img, height: 200),
             const SizedBox(height: 8),
             Text('السعر: ${fmtPrice(p['base_price'], p['currency']?.toString())}'),
             Text('الكمية: ${p['moq']}'),

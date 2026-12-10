@@ -15,6 +15,9 @@ class MainShellScreen extends StatefulWidget {
 class _MainShellScreenState extends State<MainShellScreen> {
   int _index = 0;
 
+  // أيقونة مع علامة عدد (إشعار)
+  Widget _badged(IconData icon, int n) => n > 0 ? Badge(label: Text('$n'), child: Icon(icon)) : Icon(icon);
+
   @override
   void initState() {
     super.initState();
@@ -52,12 +55,12 @@ class _MainShellScreenState extends State<MainShellScreen> {
             selectedItemColor: kPrimary,
             unselectedItemColor: Colors.grey,
             onTap: (i) => setState(() => _index = i),
-            items: const [
-              BottomNavigationBarItem(icon: Icon(Icons.home), label: 'الرئيسية'),
-              BottomNavigationBarItem(icon: Icon(Icons.grid_view), label: 'الأقسام'),
-              BottomNavigationBarItem(icon: Icon(Icons.request_quote), label: 'RFQ'),
-              BottomNavigationBarItem(icon: Icon(Icons.shield), label: 'الضمان'),
-              BottomNavigationBarItem(icon: Icon(Icons.person), label: 'حسابي'),
+            items: [
+              const BottomNavigationBarItem(icon: Icon(Icons.home), label: 'الرئيسية'),
+              const BottomNavigationBarItem(icon: Icon(Icons.grid_view), label: 'الأقسام'),
+              const BottomNavigationBarItem(icon: Icon(Icons.request_quote), label: 'RFQ'),
+              BottomNavigationBarItem(icon: _badged(Icons.shield, appData.escrowBadge), label: 'الضمان'),
+              BottomNavigationBarItem(icon: _badged(Icons.person, appData.unreadMessages), label: 'حسابي'),
             ],
           ),
         );

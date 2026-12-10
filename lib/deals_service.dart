@@ -80,6 +80,7 @@ void showBuyDialog(BuildContext context, Json product) {
                         return;
                       }
                       setDlg(() => busy = true);
+                      appData.lastLocalAction = DateTime.now();
                       try {
                         await db.collection('escrow_deals').add({
                           'buyer_id': user.uid,
@@ -117,6 +118,7 @@ void showBuyDialog(BuildContext context, Json product) {
 
 // ---------- تحديث الصفقة (دالة مشتركة) ----------
 Future<void> _updateDeal(String id, Map<String, dynamic> data, String okMsg) async {
+  appData.lastLocalAction = DateTime.now();
   try {
     await db.collection('escrow_deals').doc(id).update({...data, 'updated_at': FieldValue.serverTimestamp()});
     toast(okMsg);
@@ -148,6 +150,7 @@ Future<void> openDispute(String id, String reason, String by) =>
 
 // ---------- الأدمن ----------
 Future<void> adminConfirmPayment(Json deal) async {
+  appData.lastLocalAction = DateTime.now();
   try {
     final id = deal['id'].toString();
     final buyerProf = await db.collection('profiles').doc(deal['buyer_id'].toString()).get();

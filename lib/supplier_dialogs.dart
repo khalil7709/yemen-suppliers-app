@@ -45,7 +45,7 @@ void showVerificationDialog(BuildContext context) {
                         : () async {
                             setDlg(() => busy = true);
                             try {
-                              final url = await uploadImageToCloudinary();
+                              final url = await uploadImageToCloudinary(highQuality: true);
                               if (url != null) docs[key] = url;
                             } catch (e) {
                               toast('فشل رفع الصورة: $e');

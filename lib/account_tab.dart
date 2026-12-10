@@ -26,6 +26,7 @@ class AccountTab extends StatelessWidget {
         icon: Icons.chat_bubble_outline,
         label: 'الرسائل',
         color: Colors.indigo,
+        badge: appData.unreadMessages,
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InboxScreen())),
       ),
       if (approved) ...[

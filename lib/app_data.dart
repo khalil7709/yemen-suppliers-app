@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'constants.dart';
@@ -14,14 +15,31 @@ class AppData extends ChangeNotifier {
   List<Json> reviewSuppliers = []; // للأدمن: طلبات التوثيق
   List<Json> approvedSuppliers = []; // للأدمن: التجار الموثّقون
 
+  // هذه الثلاث تتحدث مباشرة (لحظياً) عبر المستمعات
   List<Json> buyerDeals = []; // مشترياتي
   List<Json> sellerDeals = []; // الطلبات الواردة للتاجر
   List<Json> allDeals = []; // للأدمن: كل الصفقات
+  List<Json> conversations = []; // محادثاتي
 
   Json settings = {};
   Json profile = {};
   Json supplier = {};
   bool hasSupplier = false;
+
+  String? activeConvId; // المحادثة المفتوحة الآن (لا نُظهر تنبيهاً لها)
+  DateTime? lastLocalAction; // وقت آخر إجراء قمت به (لتجنب تنبيه مكرر)
+
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _convSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _buyerSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _sellerSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _adminSub;
+  String _listenKey = '';
+  bool _convInit = false;
+  bool _buyerInit = false;
+  bool _sellerInit = false;
+  bool _adminInit = false;
+  final Map<String, String> _seenStatus = {};
+  final Map<String, int> _seenConvAt = {};
 
   bool get isAdmin => profile['role'] == 'admin';
   String get supplierStatus => (supplier['status'] ?? 'pending').toString();
@@ -44,11 +62,142 @@ class AppData extends ChangeNotifier {
   int get adminActionCount =>
       allDeals.where((d) => const ['payment_submitted', 'delivered', 'disputed'].contains(d['status'])).length;
 
-  void _sortNewest(List<Json> l) {
-    int ms(dynamic t) => t is Timestamp ? t.millisecondsSinceEpoch : 0;
-    l.sort((a, b) => ms(b['created_at']).compareTo(ms(a['created_at'])));
+  // عدد الأشياء التي تنتظر إجراءً منك في تبويب الضمان
+  int get escrowBadge {
+    if (auth.currentUser == null) return 0;
+    int n = 0;
+    if (isAdmin) n += adminActionCount;
+    for (final d in buyerDeals) {
+      final s = d['status'];
+      if (s == 'awaiting_payment' || s == 'shipped') n++;
+    }
+    for (final d in sellerDeals) {
+      if (d['status'] == 'paid') n++;
+    }
+    return n;
   }
 
+  bool isUnread(Json c, String uid) {
+    final sender = c['last_sender'];
+    if (sender == null || sender == uid) return false;
+    final lastAt = c['last_at'];
+    if (lastAt is! Timestamp) return false;
+    final reads = c['reads'];
+    final r = reads is Map ? reads[uid] : null;
+    if (r is! Timestamp) return true;
+    return r.millisecondsSinceEpoch < lastAt.millisecondsSinceEpoch;
+  }
+
+  int get unreadMessages {
+    final uid = auth.currentUser?.uid;
+    if (uid == null) return 0;
+    return conversations.where((c) => isUnread(c, uid)).length;
+  }
+
+  int _ms(dynamic t) => t is Timestamp ? t.millisecondsSinceEpoch : DateTime.now().millisecondsSinceEpoch;
+
+  void _sortNewest(List<Json> l) {
+    l.sort((a, b) => _ms(b['created_at']).compareTo(_ms(a['created_at'])));
+  }
+
+  // ---------- المستمعات اللحظية (صفقات + رسائل) ----------
+  void _stopListeners() {
+    _convSub?.cancel();
+    _buyerSub?.cancel();
+    _sellerSub?.cancel();
+    _adminSub?.cancel();
+    _convSub = null;
+    _buyerSub = null;
+    _sellerSub = null;
+    _adminSub = null;
+    _convInit = false;
+    _buyerInit = false;
+    _sellerInit = false;
+    _adminInit = false;
+    _seenStatus.clear();
+    _seenConvAt.clear();
+    conversations = [];
+    buyerDeals = [];
+    sellerDeals = [];
+    allDeals = [];
+  }
+
+  void _syncListeners(String? uid, bool isSupplier, bool isAdminUser) {
+    final key = '${uid ?? ''}|$isSupplier|$isAdminUser';
+    if (key == _listenKey) return;
+    _stopListeners();
+    _listenKey = key;
+    if (uid == null) return;
+
+    _convSub = db.collection('conversations').where('participants', arrayContains: uid).snapshots().listen((snap) {
+      final list = snap.docs.map(docMap).toList();
+      for (final c in list) {
+        final id = c['id'].toString();
+        final at = c['last_at'] is Timestamp ? (c['last_at'] as Timestamp).millisecondsSinceEpoch : 0;
+        final prev = _seenConvAt[id];
+        if (_convInit && prev != at && isUnread(c, uid) && activeConvId != id) {
+          final other = c['buyer_id'] == uid ? c['supplier_name'] : c['buyer_name'];
+          toast('رسالة جديدة من ${other ?? ''}');
+        }
+        _seenConvAt[id] = at;
+      }
+      _convInit = true;
+      conversations = list;
+      notifyListeners();
+    }, onError: (_) {});
+
+    _buyerSub = db.collection('escrow_deals').where('buyer_id', isEqualTo: uid).snapshots().listen((snap) {
+      final list = snap.docs.map(docMap).toList();
+      _checkDeals(list, uid, _buyerInit);
+      _buyerInit = true;
+      _sortNewest(list);
+      buyerDeals = list;
+      notifyListeners();
+    }, onError: (_) {});
+
+    if (isSupplier) {
+      _sellerSub = db.collection('escrow_deals').where('supplier_uid', isEqualTo: uid).snapshots().listen((snap) {
+        final list = snap.docs.map(docMap).toList();
+        _checkDeals(list, uid, _sellerInit);
+        _sellerInit = true;
+        _sortNewest(list);
+        sellerDeals = list;
+        notifyListeners();
+      }, onError: (_) {});
+    }
+
+    if (isAdminUser) {
+      _adminSub = db.collection('escrow_deals').snapshots().listen((snap) {
+        final list = snap.docs.map(docMap).toList();
+        _checkDeals(list, uid, _adminInit);
+        _adminInit = true;
+        _sortNewest(list);
+        allDeals = list;
+        notifyListeners();
+      }, onError: (_) {});
+    }
+  }
+
+  // تنبيه عند ظهور طلب جديد أو تغيّر حالة صفقة
+  void _checkDeals(List<Json> list, String uid, bool initialized) {
+    final quiet = lastLocalAction != null && DateTime.now().difference(lastLocalAction!).inSeconds < 4;
+    for (final d in list) {
+      final id = d['id'].toString();
+      final cur = (d['status'] ?? '').toString();
+      final old = _seenStatus[id];
+      if (initialized && !quiet && old != cur) {
+        final title = (d['product_title'] ?? '').toString();
+        if (old == null) {
+          if (d['buyer_id'] != uid) toast('طلب جديد: $title');
+        } else {
+          toast('تحديث على الصفقة "$title": ${dealStatusLabel(cur)}');
+        }
+      }
+      _seenStatus[id] = cur;
+    }
+  }
+
+  // ---------- التحميل العام ----------
   Future<void> load() async {
     if (!loading) {
       loading = true;
@@ -77,9 +226,6 @@ class AppData extends ChangeNotifier {
       List<Json> newPending = [];
       List<Json> newReview = [];
       List<Json> newApproved = [];
-      List<Json> newBuyerDeals = [];
-      List<Json> newSellerDeals = [];
-      List<Json> newAllDeals = [];
 
       if (user != null) {
         final profDoc = await db.collection('profiles').doc(user.uid).get();
@@ -91,28 +237,17 @@ class AppData extends ChangeNotifier {
           newHasSupplier = true;
           final mineSnap = await db.collection('products').where('owner_uid', isEqualTo: user.uid).get();
           newMine = mineSnap.docs.map(docMap).toList();
-          final sellSnap = await db.collection('escrow_deals').where('supplier_uid', isEqualTo: user.uid).get();
-          newSellerDeals = sellSnap.docs.map(docMap).toList();
         }
-
-        final buySnap = await db.collection('escrow_deals').where('buyer_id', isEqualTo: user.uid).get();
-        newBuyerDeals = buySnap.docs.map(docMap).toList();
 
         if (newProfile['role'] == 'admin') {
           final pendSnap = await db.collection('products').where('moderation_status', isEqualTo: 'pending').get();
           final revSnap = await db.collection('suppliers').where('status', isEqualTo: 'under_review').get();
           final appSnap = await db.collection('suppliers').where('status', isEqualTo: 'approved').get();
-          final dealsSnap = await db.collection('escrow_deals').get();
           newPending = pendSnap.docs.map(docMap).toList();
           newReview = revSnap.docs.map(docMap).toList();
           newApproved = appSnap.docs.map(docMap).toList();
-          newAllDeals = dealsSnap.docs.map(docMap).toList();
         }
       }
-
-      _sortNewest(newBuyerDeals);
-      _sortNewest(newSellerDeals);
-      _sortNewest(newAllDeals);
 
       products = newProducts;
       rfqs = newRfqs;
@@ -124,9 +259,8 @@ class AppData extends ChangeNotifier {
       pendingProducts = newPending;
       reviewSuppliers = newReview;
       approvedSuppliers = newApproved;
-      buyerDeals = newBuyerDeals;
-      sellerDeals = newSellerDeals;
-      allDeals = newAllDeals;
+
+      _syncListeners(user?.uid, newHasSupplier, newProfile['role'] == 'admin');
     } catch (e) {
       toast('تعذر تحميل البيانات: $e');
     }

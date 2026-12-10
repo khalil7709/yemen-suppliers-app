@@ -159,3 +159,66 @@ void confirmAction(
     ),
   );
 }
+
+// عرض صورة بملء الشاشة مع تكبير بإصبعين
+void showImageViewer(BuildContext context, String url) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          title: const Text('اضغط بإصبعين للتكبير', style: TextStyle(fontSize: 14)),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.link),
+              tooltip: 'نسخ رابط الصورة الأصلية',
+              onPressed: () => copyText(url),
+            ),
+          ],
+        ),
+        body: Center(
+          child: InteractiveViewer(
+            minScale: 1,
+            maxScale: 6,
+            child: Image.network(
+              url,
+              fit: BoxFit.contain,
+              loadingBuilder: (c, child, p) => p == null ? child : const Center(child: CircularProgressIndicator()),
+              errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white, size: 60),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+// صورة مصغّرة تُفتح بالضغط عليها بحجم كامل
+Widget tapImage(BuildContext context, String url, {double height = 180, BoxFit fit = BoxFit.contain}) {
+  return GestureDetector(
+    onTap: () => showImageViewer(context, url),
+    child: Stack(
+      children: [
+        Image.network(
+          url,
+          height: height,
+          fit: fit,
+          errorBuilder: (_, __, ___) => SizedBox(height: height, child: const Center(child: Icon(Icons.broken_image, color: Colors.grey))),
+        ),
+        Positioned(
+          bottom: 4,
+          left: 4,
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(6)),
+            child: const Icon(Icons.zoom_in, color: Colors.white, size: 18),
+          ),
+        ),
+      ],
+    ),
+  );
+}

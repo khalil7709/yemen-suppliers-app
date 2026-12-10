@@ -28,7 +28,7 @@ class _DealDetailScreenState extends State<DealDetailScreen> {
   Future<void> _uploadReceipt(String id) async {
     setState(() => _busy = true);
     try {
-      final url = await uploadImageToCloudinary();
+      final url = await uploadImageToCloudinary(highQuality: true);
       if (url != null) await buyerSubmitReceipt(id, url);
     } catch (e) {
       toast('فشل رفع الإيصال: $e');
@@ -114,9 +114,9 @@ class _DealDetailScreenState extends State<DealDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('إيصال الدفع', style: TextStyle(fontWeight: FontWeight.bold)),
+                        const Text('إيصال الدفع (اضغط للتكبير)', style: TextStyle(fontWeight: FontWeight.bold)),
                         const SizedBox(height: 8),
-                        Image.network(receipt, height: 220, fit: BoxFit.contain),
+                        tapImage(context, receipt, height: 240),
                       ],
                     ),
                   ),
