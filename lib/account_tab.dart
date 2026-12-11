@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'admin_dialogs.dart';
 import 'app_data.dart';
@@ -195,6 +196,33 @@ class AccountTab extends StatelessWidget {
           itemCount: appData.myProducts.length,
           itemBuilder: (context, i) => _myProductCard(context, appData.myProducts[i]),
         ),
+      if (appData.myAdRequests.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        const Text('طلبات الترويج', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        const SizedBox(height: 6),
+        ...appData.myAdRequests.map((r) {
+          final st = r['status']?.toString();
+          final end = r['end_at'];
+          final expired = end is Timestamp && end.millisecondsSinceEpoch < DateTime.now().millisecondsSinceEpoch;
+          final label = st == 'approved'
+              ? (expired ? 'انتهى' : 'يعمل الآن')
+              : st == 'rejected'
+                  ? 'مرفوض'
+                  : 'بانتظار مراجعة الدفع';
+          final color = st == 'approved' ? (expired ? Colors.grey : Colors.green) : st == 'rejected' ? Colors.red : Colors.orange;
+          return Card(
+            child: ListTile(
+              title: Text((r['product_title'] ?? '').toString()),
+              subtitle: Text(
+                '${r['days']} يوم  •  ${fmtPrice(r['amount'])}'
+                '${st == 'approved' && end is Timestamp ? '  •  ينتهي ${fmtDate(end)}' : ''}'
+                '${st == 'rejected' && (r['reason'] ?? '').toString().isNotEmpty ? '\nالسبب: ${r['reason']}' : ''}',
+              ),
+              trailing: StatusChip(label: label, color: color),
+            ),
+          );
+        }),
+      ],
       const SizedBox(height: 16),
     ];
   }
@@ -240,13 +268,16 @@ class AccountTab extends StatelessWidget {
                       onSelected: (v) {
                         if (v == 'edit') {
                           showProductFormDialog(context, product: p);
+                        } else if (v == 'promote') {
+                          showPromoteDialog(context, p);
                         } else {
                           confirmDeleteProduct(context, p);
                         }
                       },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'edit', child: Text('تعديل')),
-                        PopupMenuItem(value: 'delete', child: Text('حذف')),
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(value: 'edit', child: Text('تعديل')),
+                        if (status == 'approved') const PopupMenuItem(value: 'promote', child: Text('ترويج')),
+                        const PopupMenuItem(value: 'delete', child: Text('حذف')),
                       ],
                     ),
                   ),
@@ -293,6 +324,7 @@ class AccountTab extends StatelessWidget {
           StatusChip(label: 'منتجات للمراجعة: ${appData.pendingProducts.length}', color: Colors.amber[800]!),
           StatusChip(label: 'صفقات تحتاج إجراء: ${appData.adminActionCount}', color: Colors.red),
           StatusChip(label: 'تجار موثّقون: ${appData.approvedSuppliers.length}', color: Colors.green),
+          StatusChip(label: 'طلبات ترويج: ${appData.adRequests.where((r) => r['status'] == 'pending').length}', color: Colors.purple),
         ],
       ),
       const SizedBox(height: 12),
@@ -331,6 +363,53 @@ class AccountTab extends StatelessWidget {
               ),
             ),
           )),
+      const SizedBox(height: 12),
+      const Text('طلبات الترويج (الإعلانات)', style: TextStyle(fontWeight: FontWeight.bold)),
+      if (appData.adRequests.where((r) => r['status'] == 'pending').isEmpty)
+        const Padding(padding: EdgeInsets.all(8), child: Text('لا توجد طلبات ترويج جديدة.')),
+      ...appData.adRequests.where((r) => r['status'] == 'pending').map((r) => Card(
+            color: Colors.purple[50],
+            child: ListTile(
+              leading: const Icon(Icons.campaign, color: Colors.purple),
+              title: Text((r['product_title'] ?? '').toString()),
+              subtitle: Text('${r['company_name'] ?? ''}  •  ${r['days']} يوم  •  ${fmtPrice(r['amount'])}'),
+              onTap: () => showAdRequestDialog(context, r),
+            ),
+          )),
+      const SizedBox(height: 12),
+      const Text('الإعلانات الجارية والمجدولة', style: TextStyle(fontWeight: FontWeight.bold)),
+      ...(() {
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        final live = appData.allAds.where((a) {
+          final e = a['end_at'];
+          return a['status'] == 'active' && e is Timestamp && e.millisecondsSinceEpoch > nowMs;
+        }).toList();
+        if (live.isEmpty) {
+          return <Widget>[const Padding(padding: EdgeInsets.all(8), child: Text('لا توجد إعلانات حالياً.'))];
+        }
+        return live.map((a) {
+          final s = a['start_at'];
+          final scheduled = s is Timestamp && s.millisecondsSinceEpoch > nowMs;
+          return Card(
+            child: ListTile(
+              leading: Icon(scheduled ? Icons.schedule : Icons.play_circle, color: scheduled ? Colors.orange : Colors.green),
+              title: Text((a['product_title'] ?? '').toString()),
+              subtitle: Text('${scheduled ? 'يبدأ ${fmtDate(s)}' : 'يعمل الآن'}  •  ينتهي ${fmtDate(a['end_at'])}'),
+              trailing: TextButton(
+                onPressed: () => confirmAction(
+                  context,
+                  title: 'إيقاف الإعلان',
+                  message: 'هل تريد إيقاف هذا الإعلان الآن؟',
+                  confirmLabel: 'إيقاف',
+                  destructive: true,
+                  onConfirm: () => stopAd(a),
+                ),
+                child: const Text('إيقاف', style: TextStyle(color: Colors.red)),
+              ),
+            ),
+          );
+        }).toList();
+      })(),
       const SizedBox(height: 16),
     ];
   }

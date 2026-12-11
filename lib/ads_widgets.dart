@@ -36,18 +36,20 @@ class _AdsBannerState extends State<AdsBanner> {
     super.dispose();
   }
 
+  Json? _findProduct(dynamic id) {
+    for (final p in appData.products) {
+      if (p['id'] == id) return p;
+    }
+    return null;
+  }
+
   Widget _slide(BuildContext context, Json ad) {
     final img = (ad['product_image'] ?? '').toString();
-    Json? product;
-    for (final p in appData.products) {
-      if (p['id'] == ad['product_id']) {
-        product = p;
-        break;
-      }
-    }
+    final Json? product = _findProduct(ad['product_id']);
     return GestureDetector(
       onTap: () {
-        if (product != null) showProductDetails(context, product);
+        final pr = product;
+        if (pr != null) showProductDetails(context, pr);
       },
       child: Stack(
         fit: StackFit.expand,

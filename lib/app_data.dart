@@ -21,6 +21,13 @@ class AppData extends ChangeNotifier {
   List<Json> allDeals = []; // للأدمن: كل الصفقات
   List<Json> conversations = []; // محادثاتي
 
+  List<Json> ads = []; // إعلانات نشطة (عامة)
+  List<Json> stores = []; // صفحات المتاجر
+  List<Json> myAdRequests = []; // طلبات الترويج الخاصة بي (للتاجر)
+  List<Json> adRequests = []; // للأدمن: كل طلبات الترويج
+  List<Json> allAds = []; // للأدمن: كل الإعلانات
+  final int sessionSeed = DateTime.now().millisecondsSinceEpoch; // يتغير مع كل فتح للتطبيق
+
   Json settings = {};
   Json profile = {};
   Json supplier = {};
@@ -57,6 +64,36 @@ class AppData extends ChangeNotifier {
   String get transferDetails => (settings['transfer_details'] ?? '').toString().isEmpty
       ? 'بيانات التحويل: (ستحددها الإدارة)'
       : settings['transfer_details'].toString();
+
+  num get adPricePerDay {
+    final v = settings['ad_price_per_day'];
+    return v is num ? v : 0;
+  }
+
+  int get adMaxActive {
+    final v = settings['ad_max_active'];
+    return v is num && v >= 1 ? v.toInt() : 5;
+  }
+
+  int get adRotateSeconds {
+    final v = settings['ad_rotate_seconds'];
+    return v is num ? v.toInt().clamp(2, 30).toInt() : 5;
+  }
+
+  // الإعلانات التي تظهر الآن في الرئيسية
+  List<Json> get activeAds {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final out = <Json>[];
+    for (final a in ads) {
+      final s = a['start_at'];
+      final e = a['end_at'];
+      if (s is Timestamp && e is Timestamp && s.millisecondsSinceEpoch <= now && now < e.millisecondsSinceEpoch) {
+        if (products.any((p) => p['id'] == a['product_id'])) out.add(a);
+      }
+    }
+    out.sort((x, y) => (x['start_at'] as Timestamp).millisecondsSinceEpoch.compareTo((y['start_at'] as Timestamp).millisecondsSinceEpoch));
+    return out.take(adMaxActive).toList();
+  }
 
   // صفقات تحتاج إجراء من الأدمن
   int get adminActionCount =>
@@ -213,6 +250,17 @@ class AppData extends ChangeNotifier {
       final newProducts = prodSnap.docs.map(docMap).toList();
       final newRfqs = rfqSnap.docs.map(docMap).toList();
 
+      List<Json> newAds = [];
+      List<Json> newStores = [];
+      try {
+        final adSnap = await db.collection('ads').where('status', isEqualTo: 'active').get();
+        newAds = adSnap.docs.map(docMap).toList();
+      } catch (_) {}
+      try {
+        final stSnap = await db.collection('stores').get();
+        newStores = stSnap.docs.map(docMap).toList();
+      } catch (_) {}
+
       Json newSettings = {};
       try {
         final st = await db.collection('settings').doc('app').get();
@@ -226,6 +274,9 @@ class AppData extends ChangeNotifier {
       List<Json> newPending = [];
       List<Json> newReview = [];
       List<Json> newApproved = [];
+      List<Json> newMyAdReq = [];
+      List<Json> newAdReq = [];
+      List<Json> newAllAds = [];
 
       if (user != null) {
         final profDoc = await db.collection('profiles').doc(user.uid).get();
@@ -237,6 +288,8 @@ class AppData extends ChangeNotifier {
           newHasSupplier = true;
           final mineSnap = await db.collection('products').where('owner_uid', isEqualTo: user.uid).get();
           newMine = mineSnap.docs.map(docMap).toList();
+          final myReqSnap = await db.collection('ad_requests').where('owner_uid', isEqualTo: user.uid).get();
+          newMyAdReq = myReqSnap.docs.map(docMap).toList();
         }
 
         if (newProfile['role'] == 'admin') {
@@ -246,6 +299,10 @@ class AppData extends ChangeNotifier {
           newPending = pendSnap.docs.map(docMap).toList();
           newReview = revSnap.docs.map(docMap).toList();
           newApproved = appSnap.docs.map(docMap).toList();
+          final reqSnap = await db.collection('ad_requests').get();
+          final allAdSnap = await db.collection('ads').get();
+          newAdReq = reqSnap.docs.map(docMap).toList();
+          newAllAds = allAdSnap.docs.map(docMap).toList();
         }
       }
 
@@ -259,6 +316,11 @@ class AppData extends ChangeNotifier {
       pendingProducts = newPending;
       reviewSuppliers = newReview;
       approvedSuppliers = newApproved;
+      ads = newAds;
+      stores = newStores;
+      myAdRequests = newMyAdReq;
+      adRequests = newAdReq;
+      allAds = newAllAds;
 
       _syncListeners(user?.uid, newHasSupplier, newProfile['role'] == 'admin');
     } catch (e) {

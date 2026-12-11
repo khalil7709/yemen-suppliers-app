@@ -231,6 +231,9 @@ void showSettingsDialog(BuildContext context) {
   final commCtrl = TextEditingController(text: fmtMoney(appData.commissionPercent));
   final feeCtrl = TextEditingController(text: (appData.settings['annual_fee_text'] ?? '').toString());
   final transCtrl = TextEditingController(text: (appData.settings['transfer_details'] ?? '').toString());
+  final adPriceCtrl = TextEditingController(text: appData.adPricePerDay > 0 ? fmtMoney(appData.adPricePerDay) : '');
+  final adMaxCtrl = TextEditingController(text: '${appData.adMaxActive}');
+  final adSecCtrl = TextEditingController(text: '${appData.adRotateSeconds}');
   showDialog(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -246,6 +249,23 @@ void showSettingsDialog(BuildContext context) {
             ),
             TextField(controller: feeCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'نص رسوم الاشتراك السنوي')),
             TextField(controller: transCtrl, maxLines: 4, decoration: const InputDecoration(labelText: 'بيانات التحويل (حساب المنصة)')),
+            const Divider(height: 28),
+            const Align(alignment: Alignment.centerRight, child: Text('الإعلانات', style: TextStyle(fontWeight: FontWeight.bold))),
+            TextField(
+              controller: adPriceCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'سعر الترويج لليوم الواحد', helperText: 'اتركه فارغاً لإيقاف طلبات الترويج'),
+            ),
+            TextField(
+              controller: adMaxCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'أقصى عدد إعلانات تظهر معاً'),
+            ),
+            TextField(
+              controller: adSecCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'مدة بقاء كل إعلان بالثواني'),
+            ),
           ],
         ),
       ),
@@ -258,11 +278,21 @@ void showSettingsDialog(BuildContext context) {
               toast('اكتب نسبة عمولة صحيحة بين 0 و 50');
               return;
             }
+            final adPrice = adPriceCtrl.text.trim().isEmpty ? 0.0 : double.tryParse(normalizeDigits(adPriceCtrl.text.trim()));
+            final adMax = int.tryParse(normalizeDigits(adMaxCtrl.text.trim()));
+            final adSec = int.tryParse(normalizeDigits(adSecCtrl.text.trim()));
+            if (adPrice == null || adPrice < 0 || adMax == null || adMax < 1 || adSec == null || adSec < 2) {
+              toast('تحقق من قيم الإعلانات (العدد 1 فأكثر، والمدة 2 ثانية فأكثر)');
+              return;
+            }
             try {
               await db.collection('settings').doc('app').set({
                 'commission_percent': pct,
                 'annual_fee_text': feeCtrl.text.trim(),
                 'transfer_details': transCtrl.text.trim(),
+                'ad_price_per_day': adPrice,
+                'ad_max_active': adMax,
+                'ad_rotate_seconds': adSec,
                 'updated_at': FieldValue.serverTimestamp(),
               }, SetOptions(merge: true));
               if (ctx.mounted) Navigator.pop(ctx);
@@ -277,4 +307,137 @@ void showSettingsDialog(BuildContext context) {
       ],
     ),
   );
+}
+
+// ---------- طلبات الترويج ----------
+void showAdRequestDialog(BuildContext context, Json r) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  DateTime startDay = today;
+  final img = (r['product_image'] ?? '').toString();
+  final receipt = (r['receipt_url'] ?? '').toString();
+
+  showDialog(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDlg) {
+        return AlertDialog(
+          title: const Text('طلب ترويج'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text((r['product_title'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text('التاجر: ${r['company_name'] ?? ''}'),
+                Text('المدة: ${r['days']} يوم'),
+                Text('المبلغ: ${fmtPrice(r['amount'])}'),
+                Text('الإعلانات الجارية الآن: ${appData.activeAds.length} من ${appData.adMaxActive}', style: const TextStyle(fontSize: 12)),
+                const SizedBox(height: 8),
+                if (img.isNotEmpty) tapImage(context, img, height: 120),
+                const SizedBox(height: 8),
+                const Text('إيصال الدفع (اضغط للتكبير)', style: TextStyle(fontWeight: FontWeight.bold)),
+                if (receipt.isNotEmpty) tapImage(context, receipt, height: 180) else const Text('لا يوجد إيصال'),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.event),
+                  label: Text('تاريخ البدء: ${startDay.year}/${startDay.month}/${startDay.day}'),
+                  onPressed: () async {
+                    final d = await showDatePicker(
+                      context: ctx,
+                      initialDate: startDay,
+                      firstDate: today,
+                      lastDate: today.add(const Duration(days: 90)),
+                    );
+                    if (d != null) setDlg(() => startDay = d);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                askReason(
+                  context,
+                  title: 'سبب رفض الترويج',
+                  confirmLabel: 'تأكيد الرفض',
+                  onConfirm: (reason) => rejectAdRequest(r, reason),
+                );
+              },
+              child: const Text('رفض', style: TextStyle(color: Colors.red)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                final isToday = startDay == today;
+                approveAdRequest(r, isToday ? DateTime.now() : startDay);
+              },
+              child: const Text('قبول ونشر'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+Future<void> approveAdRequest(Json r, DateTime startAt) async {
+  try {
+    final days = (r['days'] as num).toInt();
+    final endAt = startAt.add(Duration(days: days));
+    final batch = db.batch();
+    batch.update(db.collection('ad_requests').doc(r['id'].toString()), {
+      'status': 'approved',
+      'start_at': Timestamp.fromDate(startAt),
+      'end_at': Timestamp.fromDate(endAt),
+      'reviewed_at': FieldValue.serverTimestamp(),
+    });
+    batch.set(db.collection('ads').doc(), {
+      'product_id': r['product_id'],
+      'product_title': r['product_title'],
+      'product_image': r['product_image'],
+      'supplier_id': r['supplier_id'],
+      'owner_uid': r['owner_uid'],
+      'company_name': r['company_name'],
+      'days': days,
+      'amount': r['amount'],
+      'start_at': Timestamp.fromDate(startAt),
+      'end_at': Timestamp.fromDate(endAt),
+      'status': 'active',
+      'request_id': r['id'],
+      'created_at': FieldValue.serverTimestamp(),
+    });
+    await batch.commit();
+    toast('تم قبول الترويج ونشر الإعلان');
+    await appData.load();
+  } catch (e) {
+    toast('تعذر تنفيذ العملية: $e');
+  }
+}
+
+Future<void> rejectAdRequest(Json r, String reason) async {
+  try {
+    await db.collection('ad_requests').doc(r['id'].toString()).update({
+      'status': 'rejected',
+      'reason': reason,
+      'reviewed_at': FieldValue.serverTimestamp(),
+    });
+    toast('تم رفض طلب الترويج');
+    await appData.load();
+  } catch (e) {
+    toast('تعذر تنفيذ العملية: $e');
+  }
+}
+
+Future<void> stopAd(Json ad) async {
+  try {
+    await db.collection('ads').doc(ad['id'].toString()).update({'status': 'stopped'});
+    toast('تم إيقاف الإعلان');
+    await appData.load();
+  } catch (e) {
+    toast('تعذر تنفيذ العملية: $e');
+  }
 }

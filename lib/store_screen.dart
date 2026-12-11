@@ -143,18 +143,7 @@ class _StoreScreenState extends State<StoreScreen> {
                 if (items.isEmpty)
                   const Center(child: Padding(padding: EdgeInsets.all(20), child: Text('لا توجد منتجات.')))
                 else
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
-                      childAspectRatio: 0.75,
-                    ),
-                    itemCount: items.length,
-                    itemBuilder: (context, i) => ProductCard(product: items[i], showStoreButton: false),
-                  ),
+                  productGrid(items, showStoreButton: false),
               ],
             ),
     );

@@ -199,6 +199,7 @@ void showProductFormDialog(BuildContext context, {Json? product}) {
                             'supplier_id': appData.supplierId,
                             'company_name': appData.supplier['company_name'],
                             'owner_uid': user.uid,
+                            'created_at': FieldValue.serverTimestamp(),
                           });
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
@@ -321,6 +322,118 @@ Future<void> showStoreEditDialog(BuildContext context) async {
                       }
                     },
               child: const Text('حفظ'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+// ---------- ترويج منتج (إعلان في الصفحة الرئيسية) ----------
+void showPromoteDialog(BuildContext context, Json product) {
+  final price = appData.adPricePerDay;
+  if (price <= 0) {
+    toast('الترويج غير متاح حالياً. ستعلن الإدارة عن الأسعار قريباً');
+    return;
+  }
+  final user = auth.currentUser;
+  if (user == null) return;
+  int days = 1;
+  String? receipt;
+  bool busy = false;
+
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDlg) {
+        final amount = price * days;
+        return AlertDialog(
+          title: Text('ترويج: ${product['title'] ?? ''}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('اختر مدة الترويج:'),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final d in const [1, 3, 7])
+                      ChoiceChip(
+                        label: Text(d == 1 ? 'يوم' : '$d أيام'),
+                        selected: days == d,
+                        onSelected: (_) => setDlg(() => days = d),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text('المبلغ المطلوب: ${fmtPrice(amount)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                const SizedBox(height: 6),
+                Text(appData.transferDetails),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  icon: Icon(receipt == null ? Icons.upload_file : Icons.check_circle, color: receipt == null ? null : Colors.green),
+                  label: const Text('رفع إيصال الدفع'),
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          setDlg(() => busy = true);
+                          try {
+                            final url = await uploadImageToCloudinary(highQuality: true);
+                            if (url != null) receipt = url;
+                          } catch (e) {
+                            toast('فشل رفع الصورة: $e');
+                          }
+                          setDlg(() => busy = false);
+                        },
+                ),
+                if (receipt != null) Padding(padding: const EdgeInsets.only(top: 6), child: Image.network(receipt!, height: 80)),
+                if (busy) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+                const SizedBox(height: 8),
+                const Text(
+                  'بعد أن تؤكد الإدارة وصول الدفع يظهر منتجك في مستطيل العروض بأعلى الصفحة الرئيسية.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: busy ? null : () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            ElevatedButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (receipt == null) {
+                        toast('ارفع إيصال الدفع أولاً');
+                        return;
+                      }
+                      setDlg(() => busy = true);
+                      try {
+                        await db.collection('ad_requests').add({
+                          'product_id': product['id'],
+                          'product_title': product['title'],
+                          'product_image': (product['image_url'] ?? '').toString(),
+                          'supplier_id': appData.supplierId,
+                          'owner_uid': user.uid,
+                          'company_name': appData.supplier['company_name'],
+                          'days': days,
+                          'amount': amount,
+                          'receipt_url': receipt,
+                          'status': 'pending',
+                          'created_at': FieldValue.serverTimestamp(),
+                        });
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        toast('تم إرسال طلب الترويج للإدارة');
+                        appData.load();
+                      } catch (e) {
+                        setDlg(() => busy = false);
+                        toast('تعذر إرسال الطلب: $e');
+                      }
+                    },
+              child: const Text('إرسال الطلب'),
             ),
           ],
         );

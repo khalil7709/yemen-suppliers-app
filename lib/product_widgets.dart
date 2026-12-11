@@ -14,48 +14,58 @@ class ProductCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = product;
     final img = (p['image_url'] ?? '').toString();
+    final store = (p['company_name'] ?? '').toString();
     return GestureDetector(
       onTap: () => showProductDetails(context, p, showStoreButton: showStoreButton),
       child: Card(
-        elevation: 2,
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        elevation: 1.5,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-                child: img.isNotEmpty
-                    ? Image.network(
-                        img,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image, color: Colors.grey)),
-                      )
-                    : Container(
-                        color: Colors.grey[200],
-                        child: const Center(child: Icon(Icons.image, size: 50, color: Colors.grey)),
-                      ),
-              ),
+              child: img.isNotEmpty
+                  ? Image.network(
+                      img,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image, color: Colors.grey)),
+                    )
+                  : Container(
+                      color: Colors.grey[200],
+                      child: const Center(child: Icon(Icons.image, size: 40, color: Colors.grey)),
+                    ),
             ),
             Padding(
-              padding: const EdgeInsets.all(8.0),
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     (p['title'] ?? '').toString(),
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   Text(
                     fmtPrice(p['base_price'], p['currency']?.toString()),
-                    style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold, fontSize: 16),
+                    style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold, fontSize: 14),
                   ),
-                  const SizedBox(height: 4),
-                  Text('أقل طلب: ${p['moq']}', style: TextStyle(color: Colors.grey[600], fontSize: 11)),
+                  Text(
+                    'أقل طلب: ${p['moq']}',
+                    style: TextStyle(color: Colors.grey[600], fontSize: 10),
+                  ),
+                  if (store.isNotEmpty)
+                    Row(
+                      children: [
+                        const Icon(Icons.storefront, size: 11, color: Colors.grey),
+                        const SizedBox(width: 3),
+                        Expanded(child: Text(store, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.grey[600], fontSize: 10))),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -64,6 +74,22 @@ class ProductCard extends StatelessWidget {
       ),
     );
   }
+}
+
+// شبكة منتجات مرنة: بطاقات أصغر، وعدد الأعمدة يتكيف مع عرض الشاشة
+Widget productGrid(List<Json> items, {bool showStoreButton = true}) {
+  return GridView.builder(
+    shrinkWrap: true,
+    physics: const NeverScrollableScrollPhysics(),
+    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: 190,
+      mainAxisSpacing: 8,
+      crossAxisSpacing: 8,
+      childAspectRatio: 0.74,
+    ),
+    itemCount: items.length,
+    itemBuilder: (context, i) => ProductCard(product: items[i], showStoreButton: showStoreButton),
+  );
 }
 
 void showProductDetails(BuildContext context, Json p, {bool showStoreButton = true}) {
