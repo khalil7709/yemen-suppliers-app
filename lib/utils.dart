@@ -159,3 +159,9 @@ Color dealStatusColor(String? s) {
       return Colors.orange;
   }
 }
+
+// مفتاح الهاتف (آخر 9 أرقام): يمنع تكرار نقاط الترحيب لنفس الرقم
+String phoneKey(String phone) {
+  final d = normalizeDigits(phone).replaceAll(RegExp(r'[^0-9]'), '');
+  return d.length > 9 ? d.substring(d.length - 9) : d;
+}

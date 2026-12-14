@@ -234,6 +234,9 @@ void showSettingsDialog(BuildContext context) {
   final adPriceCtrl = TextEditingController(text: appData.adPricePerDay > 0 ? fmtMoney(appData.adPricePerDay) : '');
   final adMaxCtrl = TextEditingController(text: '${appData.adMaxActive}');
   final adSecCtrl = TextEditingController(text: '${appData.adRotateSeconds}');
+  final welcomeCtrl = TextEditingController(text: '${appData.welcomePoints}');
+  final earnCtrl = TextEditingController(text: fmtMoney(appData.earnPercent));
+  final capCtrl = TextEditingController(text: fmtMoney(appData.redeemCapPercent));
   showDialog(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -266,6 +269,23 @@ void showSettingsDialog(BuildContext context) {
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'مدة بقاء كل إعلان بالثواني'),
             ),
+            const Divider(height: 28),
+            const Align(alignment: Alignment.centerRight, child: Text('نظام النقاط', style: TextStyle(fontWeight: FontWeight.bold))),
+            TextField(
+              controller: welcomeCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'نقاط الترحيب للمشتري الجديد'),
+            ),
+            TextField(
+              controller: earnCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'نسبة نقاط الشراء % (من قيمة الطلب)'),
+            ),
+            TextField(
+              controller: capCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'أقصى استخدام للنقاط % (من قيمة الطلب)'),
+            ),
           ],
         ),
       ),
@@ -285,8 +305,18 @@ void showSettingsDialog(BuildContext context) {
               toast('تحقق من قيم الإعلانات (العدد 1 فأكثر، والمدة 2 ثانية فأكثر)');
               return;
             }
+            final welcome = int.tryParse(normalizeDigits(welcomeCtrl.text.trim()));
+            final earn = double.tryParse(normalizeDigits(earnCtrl.text.trim()));
+            final cap = double.tryParse(normalizeDigits(capCtrl.text.trim()));
+            if (welcome == null || welcome < 0 || earn == null || earn < 0 || earn > 20 || cap == null || cap < 0 || cap > 20) {
+              toast('تحقق من قيم النقاط (النسب بين 0 و 20)');
+              return;
+            }
             try {
               await db.collection('settings').doc('app').set({
+                'points_welcome': welcome,
+                'points_earn_percent': earn,
+                'points_redeem_cap_percent': cap,
                 'commission_percent': pct,
                 'annual_fee_text': feeCtrl.text.trim(),
                 'transfer_details': transCtrl.text.trim(),

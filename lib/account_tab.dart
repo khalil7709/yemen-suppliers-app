@@ -11,6 +11,7 @@ import 'store_screen.dart';
 import 'supplier_dialogs.dart';
 import 'ui_widgets.dart';
 import 'utils.dart';
+import 'wallet_screen.dart';
 
 class AccountTab extends StatelessWidget {
   const AccountTab({super.key});
@@ -49,6 +50,13 @@ class AccountTab extends StatelessWidget {
         ),
       ],
       if (appData.isAdmin) ActionTile(icon: Icons.settings, label: 'إعدادات المنصة', color: Colors.red, onTap: () => showSettingsDialog(context)),
+      if (appData.isAdmin)
+        ActionTile(
+          icon: Icons.account_balance_wallet,
+          label: 'محافظ النقاط',
+          color: Colors.orange,
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminWalletsScreen())),
+        ),
       ActionTile(
         icon: Icons.description_outlined,
         label: 'الشروط والخصوصية',
@@ -75,6 +83,16 @@ class AccountTab extends StatelessWidget {
           ),
         ),
         if (!user.emailVerified) _verifyCard(user),
+        Card(
+          color: Colors.amber[50],
+          child: ListTile(
+            leading: const Icon(Icons.stars, color: Colors.amber),
+            title: Text('رصيد النقاط: ${appData.walletBalance}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('اضغط لعرض السجل وطريقة الاستخدام'),
+            trailing: const Icon(Icons.arrow_back_ios_new, size: 14),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen())),
+          ),
+        ),
         if (appData.hasSupplier) _supplierStatusCard(context),
         const SizedBox(height: 8),
         tilesGrid(tiles),

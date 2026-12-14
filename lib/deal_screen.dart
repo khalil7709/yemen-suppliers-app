@@ -95,6 +95,10 @@ class _DealDetailScreenState extends State<DealDetailScreen> {
                       infoRow('سعر الوحدة', fmtPrice(d['unit_price'])),
                       infoRow('الكمية', '${d['quantity'] ?? ''}'),
                       infoRow('الإجمالي', fmtPrice(total)),
+                      if ((d['points_requested'] is num ? (d['points_requested'] as num) : 0) > 0 && (isBuyer || isAdmin))
+                        infoRow('خصم النقاط', '${fmtMoney(d['points_requested'] as num)} نقطة'),
+                      if ((isBuyer || isAdmin) && d['payable_amount'] is num) infoRow('المطلوب تحويله', fmtPrice(d['payable_amount'])),
+                      if (d['points_earned'] is num && (isBuyer || isAdmin)) infoRow('نقاط مكتسبة', '${fmtMoney(d['points_earned'] as num)} نقطة'),
                       if (isSeller || isAdmin) infoRow('العمولة (${fmtMoney(pct)}%)', fmtPrice(commission)),
                       if (isSeller || isAdmin) infoRow('صافي التاجر', fmtPrice(net)),
                       infoRow('التسليم', (d['delivery_note'] ?? '').toString()),
@@ -132,6 +136,7 @@ class _DealDetailScreenState extends State<DealDetailScreen> {
 
   List<Widget> _actions(BuildContext context, Json d, String? status, String id, bool isBuyer, bool isSeller, bool isAdmin) {
     final out = <Widget>[];
+    final payable = d['payable_amount'] is num ? d['payable_amount'] : d['total_amount'];
 
     Widget note(String t, {Color color = Colors.blueGrey}) => Card(
           color: color.withValues(alpha: 0.08),
@@ -155,7 +160,7 @@ class _DealDetailScreenState extends State<DealDetailScreen> {
     // ----- المشتري -----
     if (isBuyer) {
       if (status == 'awaiting_payment' || status == 'pending') {
-        out.add(note('حوّل مبلغ ${fmtPrice(d['total_amount'])} إلى حساب المنصة:\n${appData.transferDetails}\n\nثم ارفع صورة الإيصال.', color: Colors.orange));
+        out.add(note('حوّل مبلغ ${fmtPrice(payable)} إلى حساب المنصة:\n${appData.transferDetails}\n\nثم ارفع صورة الإيصال.', color: Colors.orange));
         out.add(btn('رفع إيصال الدفع', Icons.upload_file, () => _uploadReceipt(id)));
         out.add(btn('إلغاء الطلب', Icons.close, () {
           confirmAction(context, title: 'إلغاء الطلب', message: 'هل تريد إلغاء هذا الطلب؟', confirmLabel: 'إلغاء الطلب', destructive: true, onConfirm: () => buyerCancel(id));
@@ -203,7 +208,7 @@ class _DealDetailScreenState extends State<DealDetailScreen> {
     // ----- الأدمن -----
     if (isAdmin) {
       if (status == 'payment_submitted') {
-        out.add(note('تحقق من وصول مبلغ ${fmtPrice(d['total_amount'])} إلى حساب المنصة قبل التأكيد.', color: Colors.orange));
+        out.add(note('تحقق من وصول مبلغ ${fmtPrice(payable)} إلى حساب المنصة قبل التأكيد.', color: Colors.orange));
         out.add(btn('تأكيد وصول الدفع', Icons.verified, () {
           confirmAction(context, title: 'تأكيد الدفع', message: 'هل وصل المبلغ فعلاً إلى حساب المنصة؟ ستظهر أرقام التواصل للطرفين.', confirmLabel: 'تأكيد', onConfirm: () => adminConfirmPayment(d));
         }));
@@ -214,16 +219,16 @@ class _DealDetailScreenState extends State<DealDetailScreen> {
       if (status == 'delivered') {
         out.add(note('أكد المشتري الاستلام. حوّل للتاجر صافي مبلغه ثم اضغط التحرير.', color: Colors.green));
         out.add(btn('تم تحويل المبلغ للتاجر', Icons.payments, () {
-          confirmAction(context, title: 'تحرير المبلغ', message: 'هل حوّلت صافي المبلغ للتاجر فعلاً؟', confirmLabel: 'تم التحويل', onConfirm: () => adminRelease(id));
+          confirmAction(context, title: 'تحرير المبلغ', message: 'هل حوّلت صافي المبلغ للتاجر فعلاً؟', confirmLabel: 'تم التحويل', onConfirm: () => adminRelease(d));
         }));
       }
       if (status == 'disputed') {
         out.add(note('نزاع مفتوح. راجع الأدلة وأصدر حكمك.', color: Colors.red));
         out.add(btn('الحكم لصالح التاجر', Icons.store, () {
-          askText(context, title: 'الحكم لصالح التاجر', label: 'ملاحظة القرار', confirmLabel: 'تأكيد', requiredText: false, onConfirm: (t) => adminResolve(id, true, t));
+          askText(context, title: 'الحكم لصالح التاجر', label: 'ملاحظة القرار', confirmLabel: 'تأكيد', requiredText: false, onConfirm: (t) => adminResolve(d, true, t));
         }));
         out.add(btn('الحكم لصالح المشتري (استرداد)', Icons.undo, () {
-          askText(context, title: 'الحكم لصالح المشتري', label: 'ملاحظة القرار', confirmLabel: 'تأكيد', requiredText: false, onConfirm: (t) => adminResolve(id, false, t));
+          askText(context, title: 'الحكم لصالح المشتري', label: 'ملاحظة القرار', confirmLabel: 'تأكيد', requiredText: false, onConfirm: (t) => adminResolve(d, false, t));
         }, color: Colors.deepOrange));
       }
     }

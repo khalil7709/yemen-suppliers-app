@@ -33,6 +33,7 @@ class AppData extends ChangeNotifier {
   Json supplier = {};
   bool hasSupplier = false;
 
+  int walletBalance = 0; // رصيد نقاطي
   String? activeConvId; // المحادثة المفتوحة الآن (لا نُظهر تنبيهاً لها)
   DateTime? lastLocalAction; // وقت آخر إجراء قمت به (لتجنب تنبيه مكرر)
 
@@ -40,6 +41,7 @@ class AppData extends ChangeNotifier {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _buyerSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _sellerSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _adminSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _walletSub;
   String _listenKey = '';
   bool _convInit = false;
   bool _buyerInit = false;
@@ -64,6 +66,21 @@ class AppData extends ChangeNotifier {
   String get transferDetails => (settings['transfer_details'] ?? '').toString().isEmpty
       ? 'بيانات التحويل: (ستحددها الإدارة)'
       : settings['transfer_details'].toString();
+
+  int get welcomePoints {
+    final v = settings['points_welcome'];
+    return v is num ? v.toInt() : 100;
+  }
+
+  num get earnPercent {
+    final v = settings['points_earn_percent'];
+    return v is num ? v : 2;
+  }
+
+  num get redeemCapPercent {
+    final v = settings['points_redeem_cap_percent'];
+    return v is num ? v : 2;
+  }
 
   num get adPricePerDay {
     final v = settings['ad_price_per_day'];
@@ -143,6 +160,9 @@ class AppData extends ChangeNotifier {
     _buyerSub?.cancel();
     _sellerSub?.cancel();
     _adminSub?.cancel();
+    _walletSub?.cancel();
+    _walletSub = null;
+    walletBalance = 0;
     _convSub = null;
     _buyerSub = null;
     _sellerSub = null;
@@ -180,6 +200,12 @@ class AppData extends ChangeNotifier {
       }
       _convInit = true;
       conversations = list;
+      notifyListeners();
+    }, onError: (_) {});
+
+    _walletSub = db.collection('wallets').doc(uid).snapshots().listen((snap) {
+      final b = snap.data()?['balance'];
+      walletBalance = b is num ? b.toInt() : 0;
       notifyListeners();
     }, onError: (_) {});
 

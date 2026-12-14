@@ -98,6 +98,26 @@ class _AuthViewState extends State<AuthView> {
     );
   }
 
+  // نقاط الترحيب: مرة واحدة لكل رقم هاتف (تفشل بصمت إن كان الرقم مستخدماً)
+  Future<void> _grantWelcomePoints(String uid, String phone) async {
+    final welcome = appData.welcomePoints;
+    if (welcome <= 0) return;
+    try {
+      final key = phoneKey(phone);
+      final batch = db.batch();
+      batch.set(db.collection('phone_locks').doc(key), {'uid': uid, 'created_at': FieldValue.serverTimestamp()});
+      batch.set(db.collection('wallets').doc(uid), {'balance': welcome, 'phone': key, 'updated_at': FieldValue.serverTimestamp()});
+      batch.set(db.collection('points_ledger').doc('welcome_$uid'), {
+        'uid': uid,
+        'amount': welcome,
+        'type': 'welcome',
+        'note': 'نقاط ترحيبية',
+        'created_at': FieldValue.serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (_) {}
+  }
+
   Future<void> _resetPassword() async {
     final email = _emailCtrl.text.trim();
     if (email.isEmpty) {
@@ -165,6 +185,7 @@ class _AuthViewState extends State<AuthView> {
               'status': 'pending',
             });
           }
+          if (_role == 'buyer') await _grantWelcomePoints(user.uid, _phoneCtrl.text);
           try {
             await user.sendEmailVerification();
           } catch (_) {}
