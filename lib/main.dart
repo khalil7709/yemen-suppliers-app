@@ -32,9 +32,29 @@ class ShoplyApp extends StatelessWidget {
         theme: ThemeData(
           useMaterial3: true,
           primaryColor: kPrimary,
-          scaffoldBackgroundColor: const Color(0xFFF3F5F8),
+          scaffoldBackgroundColor: kCream,
           colorScheme: ColorScheme.fromSeed(seedColor: kPrimary, primary: kPrimary),
           appBarTheme: const AppBarTheme(backgroundColor: kPrimary, foregroundColor: Colors.white, elevation: 0),
+          cardTheme: CardThemeData(
+            color: Colors.white,
+            elevation: 1,
+            shadowColor: Colors.black12,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          ),
+          elevatedButtonTheme: ElevatedButtonThemeData(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kPrimary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+          outlinedButtonTheme: OutlinedButtonThemeData(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: kPrimary,
+              side: const BorderSide(color: kPrimary),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
         ),
         home: const MainShellScreen(),
       ),

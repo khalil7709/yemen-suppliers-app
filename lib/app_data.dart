@@ -82,6 +82,22 @@ class AppData extends ChangeNotifier {
     return v is num ? v : 2;
   }
 
+  String get logoUrl => (settings['logo_url'] ?? '').toString();
+
+  String categoryImage(String cat) {
+    final m = settings['category_images'];
+    return m is Map ? (m[cat] ?? '').toString() : '';
+  }
+
+  // عدد التنبيهات (للجرس)
+  int get notificationCount {
+    var n = unreadMessages + escrowBadge;
+    if (isAdmin) {
+      n += reviewSuppliers.length + pendingProducts.length + adRequests.where((r) => r['status'] == 'pending').length;
+    }
+    return n;
+  }
+
   num get adPricePerDay {
     final v = settings['ad_price_per_day'];
     return v is num ? v : 0;
@@ -358,3 +374,6 @@ class AppData extends ChangeNotifier {
 }
 
 final AppData appData = AppData();
+
+// التبويب الحالي في الشريط السفلي (0 الرئيسية، 1 الأقسام، 2 RFQ، 3 الضمان، 4 حسابي)
+final ValueNotifier<int> tabIndex = ValueNotifier<int>(0);

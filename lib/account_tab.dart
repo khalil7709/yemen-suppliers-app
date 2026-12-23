@@ -50,6 +50,7 @@ class AccountTab extends StatelessWidget {
         ),
       ],
       if (appData.isAdmin) ActionTile(icon: Icons.settings, label: 'إعدادات المنصة', color: Colors.red, onTap: () => showSettingsDialog(context)),
+      if (appData.isAdmin) ActionTile(icon: Icons.image, label: 'شعار التطبيق', color: Colors.deepPurple, onTap: uploadAppLogo),
       if (appData.isAdmin)
         ActionTile(
           icon: Icons.account_balance_wallet,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app_data.dart';
 import 'constants.dart';
 import 'product_widgets.dart';
+import 'shell_widgets.dart';
 import 'utils.dart';
 
 // مستطيل العروض في أعلى الرئيسية: يتبدل تلقائياً ويصعد مع التمرير
@@ -46,11 +47,13 @@ class _AdsBannerState extends State<AdsBanner> {
   Widget _slide(BuildContext context, Json ad) {
     final img = (ad['product_image'] ?? '').toString();
     final Json? product = _findProduct(ad['product_id']);
+    void open() {
+      final pr = product;
+      if (pr != null) showProductDetails(context, pr);
+    }
+
     return GestureDetector(
-      onTap: () {
-        final pr = product;
-        if (pr != null) showProductDetails(context, pr);
-      },
+      onTap: open,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -60,34 +63,40 @@ class _AdsBannerState extends State<AdsBanner> {
           Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [Colors.black87, Colors.transparent],
+                begin: Alignment.centerRight,
+                end: Alignment.centerLeft,
+                colors: [Color(0xE6064436), Color(0x99064436), Color(0x11064436)],
               ),
             ),
           ),
           Positioned(
-            top: 8,
-            right: 8,
+            top: 10,
+            right: 12,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: Colors.amber, borderRadius: BorderRadius.circular(8)),
-              child: const Text('إعلان', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: kGold),
+                color: Colors.black26,
+              ),
+              child: const Text('إعلان تاجر', style: TextStyle(fontSize: 10.5, color: kGoldLight, fontWeight: FontWeight.bold)),
             ),
           ),
           Positioned(
-            bottom: 10,
+            bottom: 12,
             right: 12,
-            left: 12,
+            left: 110,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   (ad['product_title'] ?? '').toString(),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   [
                     if (product != null) fmtPrice(product['base_price'], product['currency']?.toString()),
@@ -95,10 +104,15 @@ class _AdsBannerState extends State<AdsBanner> {
                   ].where((e) => e.isNotEmpty).join('  •  '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  style: const TextStyle(color: kGoldLight, fontSize: 12),
                 ),
               ],
             ),
+          ),
+          Positioned(
+            bottom: 12,
+            left: 12,
+            child: GoldPill(label: 'تسوّق الآن', onTap: open),
           ),
         ],
       ),

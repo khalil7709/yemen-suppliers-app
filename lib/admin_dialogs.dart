@@ -471,3 +471,30 @@ Future<void> stopAd(Json ad) async {
     toast('تعذر تنفيذ العملية: $e');
   }
 }
+
+// ---------- شعار التطبيق وصور الأقسام (تُرفع من الأدمن) ----------
+Future<void> uploadAppLogo() async {
+  try {
+    final url = await uploadImageToCloudinary(highQuality: true);
+    if (url == null) return;
+    await db.collection('settings').doc('app').set({'logo_url': url}, SetOptions(merge: true));
+    toast('تم تحديث شعار التطبيق');
+    await appData.load();
+  } catch (e) {
+    toast('تعذر رفع الشعار: $e');
+  }
+}
+
+Future<void> uploadCategoryImage(String category) async {
+  try {
+    final url = await uploadImageToCloudinary();
+    if (url == null) return;
+    await db.collection('settings').doc('app').set({
+      'category_images': {category: url},
+    }, SetOptions(merge: true));
+    toast('تم تحديث صورة قسم $category');
+    await appData.load();
+  } catch (e) {
+    toast('تعذر رفع الصورة: $e');
+  }
+}

@@ -17,11 +17,13 @@ class ProductCard extends StatelessWidget {
     final store = (p['company_name'] ?? '').toString();
     return GestureDetector(
       onTap: () => showProductDetails(context, p, showStoreButton: showStoreButton),
-      child: Card(
-        margin: EdgeInsets.zero,
+      child: Container(
         clipBehavior: Clip.antiAlias,
-        elevation: 1.5,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 10, offset: Offset(0, 3))],
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -39,33 +41,40 @@ class ProductCard extends StatelessWidget {
                     ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     (p['title'] ?? '').toString(),
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     fmtPrice(p['base_price'], p['currency']?.toString()),
-                    style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold, fontSize: 14),
+                    style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold, fontSize: 15),
                   ),
-                  Text(
-                    'أقل طلب: ${p['moq']}',
-                    style: TextStyle(color: Colors.grey[600], fontSize: 10),
+                  Row(
+                    children: [
+                      Icon(Icons.inventory_2_outlined, size: 12, color: Colors.grey[600]),
+                      const SizedBox(width: 3),
+                      Text('أقل طلب: ${p['moq']}', style: TextStyle(color: Colors.grey[600], fontSize: 10.5)),
+                    ],
                   ),
-                  if (store.isNotEmpty)
+                  if (store.isNotEmpty) ...[
+                    const SizedBox(height: 5),
                     Row(
                       children: [
-                        const Icon(Icons.storefront, size: 11, color: Colors.grey),
+                        const Icon(Icons.verified, size: 13, color: Color(0xFF1E88E5)),
                         const SizedBox(width: 3),
-                        Expanded(child: Text(store, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.grey[600], fontSize: 10))),
+                        Expanded(
+                          child: Text(store, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.grey[700], fontSize: 10.5, fontWeight: FontWeight.w600)),
+                        ),
                       ],
                     ),
+                  ],
                 ],
               ),
             ),
@@ -85,7 +94,7 @@ Widget productGrid(List<Json> items, {bool showStoreButton = true}) {
       maxCrossAxisExtent: 190,
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
-      childAspectRatio: 0.74,
+      childAspectRatio: 0.70,
     ),
     itemCount: items.length,
     itemBuilder: (context, i) => ProductCard(product: items[i], showStoreButton: showStoreButton),
