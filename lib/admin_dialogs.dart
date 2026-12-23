@@ -237,6 +237,8 @@ void showSettingsDialog(BuildContext context) {
   final welcomeCtrl = TextEditingController(text: '${appData.welcomePoints}');
   final earnCtrl = TextEditingController(text: fmtMoney(appData.earnPercent));
   final capCtrl = TextEditingController(text: fmtMoney(appData.redeemCapPercent));
+  final supTextCtrl = TextEditingController(text: (appData.settings['support_text'] ?? '').toString());
+  final supPhoneCtrl = TextEditingController(text: appData.supportPhone);
   showDialog(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -286,6 +288,10 @@ void showSettingsDialog(BuildContext context) {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'أقصى استخدام للنقاط % (من قيمة الطلب)'),
             ),
+            const Divider(height: 28),
+            const Align(alignment: Alignment.centerRight, child: Text('الدعم', style: TextStyle(fontWeight: FontWeight.bold))),
+            TextField(controller: supTextCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'نص صفحة الدعم')),
+            TextField(controller: supPhoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'رقم الدعم')),
           ],
         ),
       ),
@@ -317,6 +323,8 @@ void showSettingsDialog(BuildContext context) {
                 'points_welcome': welcome,
                 'points_earn_percent': earn,
                 'points_redeem_cap_percent': cap,
+                'support_text': supTextCtrl.text.trim(),
+                'support_phone': supPhoneCtrl.text.trim(),
                 'commission_percent': pct,
                 'annual_fee_text': feeCtrl.text.trim(),
                 'transfer_details': transCtrl.text.trim(),

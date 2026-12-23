@@ -31,6 +31,8 @@ class AppData extends ChangeNotifier {
   Json settings = {};
   Json profile = {};
   Json supplier = {};
+  Json myStore = {}; // بيانات متجري العامة (للتاجر)
+  int usersCount = 0; // عدد المستخدمين (للأدمن)
   bool hasSupplier = false;
 
   int walletBalance = 0; // رصيد نقاطي
@@ -88,6 +90,32 @@ class AppData extends ChangeNotifier {
     final m = settings['category_images'];
     return m is Map ? (m[cat] ?? '').toString() : '';
   }
+
+  String get supportText => (settings['support_text'] ?? '').toString().isEmpty
+      ? 'للتواصل مع إدارة المنصة، راسلنا أو اتصل بنا وسنرد عليك بأقرب وقت.'
+      : settings['support_text'].toString();
+
+  String get supportPhone => (settings['support_phone'] ?? '').toString();
+
+  // ----- إحصاءات الصفقات (من البيانات الحقيقية) -----
+  bool _closed(Json d) => const ['completed', 'cancelled', 'refunded'].contains(d['status']);
+  num _tot(Json d) => d['total_amount'] is num ? d['total_amount'] as num : 0;
+
+  List<Json> get activeSellerDeals => sellerDeals.where((d) => !_closed(d)).toList();
+  int get sellerPaidCount => sellerDeals.where((d) => d['status'] == 'paid').length;
+  int get sellerCompletedCount => sellerDeals.where((d) => d['status'] == 'completed').length;
+  num get sellerSalesTotal => sellerDeals.where((d) => d['status'] == 'completed').fold<num>(0, (s, d) => s + _tot(d));
+
+  int get buyerActiveCount => buyerDeals.where((d) => !_closed(d)).length;
+  int get buyerCompletedCount => buyerDeals.where((d) => d['status'] == 'completed').length;
+  num get buyerProtectedAmount => buyerDeals
+      .where((d) => const ['paid', 'shipped', 'delivered', 'disputed'].contains(d['status']))
+      .fold<num>(0, (s, d) => s + (d['payable_amount'] is num ? d['payable_amount'] as num : _tot(d)));
+
+  List<Json> get activePlatformDeals => allDeals.where((d) => !_closed(d)).toList();
+  num get platformSalesTotal => allDeals.where((d) => d['status'] == 'completed').fold<num>(0, (s, d) => s + _tot(d));
+  int get disputedCount => allDeals.where((d) => d['status'] == 'disputed').length;
+  int get pendingAdRequestsCount => adRequests.where((r) => r['status'] == 'pending').length;
 
   // عدد التنبيهات (للجرس)
   int get notificationCount {
@@ -319,6 +347,8 @@ class AppData extends ChangeNotifier {
       List<Json> newMyAdReq = [];
       List<Json> newAdReq = [];
       List<Json> newAllAds = [];
+      Json newMyStore = {};
+      int newUsers = 0;
 
       if (user != null) {
         final profDoc = await db.collection('profiles').doc(user.uid).get();
@@ -328,6 +358,10 @@ class AppData extends ChangeNotifier {
         if (supSnap.docs.isNotEmpty) {
           newSupplier = docMap(supSnap.docs.first);
           newHasSupplier = true;
+          try {
+            final st = await db.collection('stores').doc(newSupplier['id'].toString()).get();
+            newMyStore = st.data() ?? {};
+          } catch (_) {}
           final mineSnap = await db.collection('products').where('owner_uid', isEqualTo: user.uid).get();
           newMine = mineSnap.docs.map(docMap).toList();
           final myReqSnap = await db.collection('ad_requests').where('owner_uid', isEqualTo: user.uid).get();
@@ -345,6 +379,10 @@ class AppData extends ChangeNotifier {
           final allAdSnap = await db.collection('ads').get();
           newAdReq = reqSnap.docs.map(docMap).toList();
           newAllAds = allAdSnap.docs.map(docMap).toList();
+          try {
+            final cnt = await db.collection('profiles').count().get();
+            newUsers = cnt.count ?? 0;
+          } catch (_) {}
         }
       }
 
@@ -363,6 +401,8 @@ class AppData extends ChangeNotifier {
       myAdRequests = newMyAdReq;
       adRequests = newAdReq;
       allAds = newAllAds;
+      myStore = newMyStore;
+      usersCount = newUsers;
 
       _syncListeners(user?.uid, newHasSupplier, newProfile['role'] == 'admin');
     } catch (e) {
