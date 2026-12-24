@@ -82,8 +82,9 @@ Future<void> showVerificationDialog(BuildContext context) async {
                     ),
                   ],
                   selected: {activity},
-                  onSelectionChanged:
-                      busy ? null : (v) => setDlg(() => activity = v.first),
+                  onSelectionChanged: busy
+                      ? null
+                      : (v) => setDlg(() => activity = v.first),
                 ),
                 const SizedBox(height: 14),
                 uploadTile(ctx, setDlg, 'national_id', 'صورة البطاقة الشخصية'),
@@ -156,16 +157,18 @@ Future<void> showVerificationDialog(BuildContext context) async {
                             .collection('suppliers')
                             .doc(appData.supplierId)
                             .update({
-                          'documents': documents,
-                          'status': 'under_review',
-                          'submitted_at': FieldValue.serverTimestamp(),
-                        });
+                              'documents': documents,
+                              'status': 'under_review',
+                              'submitted_at': FieldValue.serverTimestamp(),
+                            });
                         if (ctx.mounted) Navigator.pop(ctx);
                         toast('تم إرسال إثبات النشاط للمراجعة');
                         appData.load();
                       } catch (e) {
                         setDlg(() => busy = false);
-                        toast('تعذر إرسال إثبات النشاط: $e');
+                        toast(
+                          'تعذر إرسال إثبات النشاط، حاول مرة أخرى وإن تكرر الخطأ أخبر الإدارة',
+                        );
                       }
                     },
               child: const Text('إرسال للمراجعة'),
@@ -477,13 +480,13 @@ Future<void> showStoreEditDialog(BuildContext context) async {
                             .collection('stores')
                             .doc(appData.supplierId)
                             .set({
-                          'company_name': appData.supplier['company_name'],
-                          'owner_uid': user.uid,
-                          'description': descCtrl.text.trim(),
-                          'city': cityCtrl.text.trim(),
-                          'logo_url': logo ?? '',
-                          'updated_at': FieldValue.serverTimestamp(),
-                        }, SetOptions(merge: true));
+                              'company_name': appData.supplier['company_name'],
+                              'owner_uid': user.uid,
+                              'description': descCtrl.text.trim(),
+                              'city': cityCtrl.text.trim(),
+                              'logo_url': logo ?? '',
+                              'updated_at': FieldValue.serverTimestamp(),
+                            }, SetOptions(merge: true));
                         if (ctx.mounted) Navigator.pop(ctx);
                         toast('تم حفظ بيانات المتجر');
                       } catch (e) {
@@ -606,8 +609,8 @@ void showPromoteDialog(BuildContext context, Json product) {
                         await db.collection('ad_requests').add({
                           'product_id': product['id'],
                           'product_title': product['title'],
-                          'product_image':
-                              (product['image_url'] ?? '').toString(),
+                          'product_image': (product['image_url'] ?? '')
+                              .toString(),
                           'supplier_id': appData.supplierId,
                           'owner_uid': user.uid,
                           'company_name': appData.supplier['company_name'],

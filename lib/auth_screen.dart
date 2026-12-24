@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import 'app_data.dart';
 import 'constants.dart';
@@ -58,19 +59,18 @@ class _AuthViewState extends State<AuthView> {
 
   // بطاقة بيضاء بظل خفيف كما في بطاقات الرئيسية الحالية
   BoxDecoration get _cardDeco => BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4)),
-        ],
-      );
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(20),
+    boxShadow: const [
+      BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4)),
+    ],
+  );
 
   InputDecoration _decoration({String? hint, String? helper, Widget? suffix}) {
     OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: c, width: w),
-        );
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: c, width: w),
+    );
     return InputDecoration(
       hintText: hint,
       helperText: helper,
@@ -179,31 +179,30 @@ class _AuthViewState extends State<AuthView> {
   // شريط الثقة بنفس أسلوب الرئيسية: أيقونة في دائرة ذهبية فاتحة
   Widget _trustStrip() {
     Widget item(IconData icon, String title, String sub) => Expanded(
-          child: Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(9),
-                decoration: BoxDecoration(
-                  color: kGold.withValues(alpha: 0.16),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: kPrimary, size: 23),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-              ),
-              Text(
-                sub,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 10, color: Colors.grey[600]),
-              ),
-            ],
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: kGold.withValues(alpha: 0.16),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: kPrimary, size: 23),
           ),
-        );
+          const SizedBox(height: 5),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+          ),
+          Text(
+            sub,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 10, color: Colors.grey[600]),
+          ),
+        ],
+      ),
+    );
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 6),
       decoration: BoxDecoration(
@@ -223,30 +222,30 @@ class _AuthViewState extends State<AuthView> {
   }
 
   Widget _benefit(IconData icon, String label) => Expanded(
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.16),
-                shape: BoxShape.circle,
-                border: Border.all(color: kGold.withValues(alpha: 0.65)),
-              ),
-              child: Icon(icon, color: kGoldLight, size: 21),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+    child: Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.16),
+            shape: BoxShape.circle,
+            border: Border.all(color: kGold.withValues(alpha: 0.65)),
+          ),
+          child: Icon(icon, color: kGoldLight, size: 21),
         ),
-      );
+        const SizedBox(height: 5),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
 
   // بنر داخلي بنفس تدرّج الهيدر الحالي ونقشه، دون تغيير هوية التطبيق
   Widget _banner(
@@ -343,9 +342,9 @@ class _AuthViewState extends State<AuthView> {
           onTap: _busy
               ? null
               : () => setState(() {
-                    _isSignup = signup;
-                    _supplierStep = 0;
-                  }),
+                  _isSignup = signup;
+                  _supplierStep = 0;
+                }),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.symmetric(vertical: 11),
@@ -706,8 +705,10 @@ class _AuthViewState extends State<AuthView> {
               child: Text(
                 label,
                 textAlign: TextAlign.center,
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
             if (icon != null) ...[
@@ -727,40 +728,40 @@ class _AuthViewState extends State<AuthView> {
     final title = supplierProofStep
         ? 'أثبت نشاطك واكسب ثقة الزبائن'
         : _isSignup
-            ? (_role == 'supplier'
-                ? 'افتح متجرك وابدأ البيع بثقة'
-                : 'ابدأ تسوقك بثقة')
-            : 'تسوّق بثقة وأمان';
+        ? (_role == 'supplier'
+              ? 'افتح متجرك وابدأ البيع بثقة'
+              : 'ابدأ تسوقك بثقة')
+        : 'تسوّق بثقة وأمان';
     final subtitle = supplierProofStep
         ? 'ارفع إثبات نشاطك، وستراجعه الإدارة قبل فتح متجرك للنشر. لا نحتاج سجلًا تجاريًا.'
         : _isSignup
-            ? (_role == 'supplier'
-                ? 'متجرك مجاني، بدون اشتراك سنوي وبدون عمولة على بيع الدردشة.'
-                : 'انضم إلى شوبلي وتسوّق بالجملة بأمان وسهولة: قارن الأسعار، دردش مع تجار موثقين، واختر الضمان إن رغبت.')
-            : 'أهلًا بك في شوبلي، سوق الجملة الموثوق. أسعار واضحة، تجار موثقون، وشراء سهل من مكانك إلى كل المحافظات.';
+        ? (_role == 'supplier'
+              ? 'متجرك مجاني، بدون اشتراك سنوي وبدون عمولة على بيع الدردشة.'
+              : 'انضم إلى شوبلي وتسوّق بالجملة بأمان وسهولة: قارن الأسعار، دردش مع تجار موثقين، واختر الضمان إن رغبت.')
+        : 'أهلًا بك في شوبلي، سوق الجملة الموثوق. أسعار واضحة، تجار موثقون، وشراء سهل من مكانك إلى كل المحافظات.';
     final bannerIcon = supplierProofStep
         ? Icons.verified_outlined
         : _isSignup
-            ? (_role == 'supplier'
-                ? Icons.storefront_outlined
-                : Icons.shopping_bag_outlined)
-            : Icons.shield_outlined;
+        ? (_role == 'supplier'
+              ? Icons.storefront_outlined
+              : Icons.shopping_bag_outlined)
+        : Icons.shield_outlined;
     final benefits = supplierProofStep
         ? <Widget>[]
         : _isSignup && _role == 'supplier'
-            ? [
-                _benefit(Icons.inventory_2_outlined, 'منتجات بلا حد'),
-                _benefit(Icons.request_quote_outlined, 'طلبات تسعير RFQ'),
-                _benefit(Icons.verified_outlined, 'شارة تاجر موثق'),
-              ]
-            : _isSignup
-                ? [
-                    _benefit(Icons.sell_outlined, 'أسعار جملة'),
-                    _benefit(Icons.request_quote_outlined, 'طلبات RFQ'),
-                    _benefit(Icons.shield_outlined, 'ضمان اختياري'),
-                    _benefit(Icons.card_giftcard_outlined, 'نقاط ودعوة'),
-                  ]
-                : <Widget>[];
+        ? [
+            _benefit(Icons.inventory_2_outlined, 'منتجات بلا حد'),
+            _benefit(Icons.request_quote_outlined, 'طلبات تسعير RFQ'),
+            _benefit(Icons.verified_outlined, 'شارة تاجر موثق'),
+          ]
+        : _isSignup
+        ? [
+            _benefit(Icons.sell_outlined, 'أسعار جملة'),
+            _benefit(Icons.request_quote_outlined, 'طلبات RFQ'),
+            _benefit(Icons.shield_outlined, 'ضمان اختياري'),
+            _benefit(Icons.card_giftcard_outlined, 'نقاط ودعوة'),
+          ]
+        : <Widget>[];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
@@ -786,9 +787,9 @@ class _AuthViewState extends State<AuthView> {
                       onTap: _busy
                           ? null
                           : () => setState(() {
-                                _role = 'buyer';
-                                _supplierStep = 0;
-                              }),
+                              _role = 'buyer';
+                              _supplierStep = 0;
+                            }),
                     ),
                     const SizedBox(width: 10),
                     _choiceCard(
@@ -799,9 +800,9 @@ class _AuthViewState extends State<AuthView> {
                       onTap: _busy
                           ? null
                           : () => setState(() {
-                                _role = 'supplier';
-                                _supplierStep = 0;
-                              }),
+                              _role = 'supplier';
+                              _supplierStep = 0;
+                            }),
                     ),
                   ],
                 ),
@@ -871,8 +872,8 @@ class _AuthViewState extends State<AuthView> {
                                 onTap: _busy
                                     ? null
                                     : () => setState(
-                                          () => _accepted = !_accepted,
-                                        ),
+                                        () => _accepted = !_accepted,
+                                      ),
                                 child: const Text(
                                   'أوافق على الشروط والأحكام وسياسة الخصوصية',
                                   style: TextStyle(fontSize: 13),
@@ -1035,15 +1036,15 @@ class _AuthViewState extends State<AuthView> {
                   _busy
                       ? 'جارٍ التنفيذ...'
                       : _isSignup
-                          ? (_role == 'supplier'
-                              ? 'التالي: إثبات النشاط'
-                              : 'إنشاء حسابي مجانًا')
-                          : 'تسجيل الدخول',
+                      ? (_role == 'supplier'
+                            ? 'التالي: إثبات النشاط'
+                            : 'إنشاء حسابي مجانًا')
+                      : 'تسجيل الدخول',
                   _busy
                       ? null
                       : (_isSignup && _role == 'supplier'
-                          ? _nextSupplierStep
-                          : _submit),
+                            ? _nextSupplierStep
+                            : _submit),
                   icon: _isSignup ? Icons.arrow_back : Icons.login,
                 ),
               const SizedBox(height: 8),
@@ -1051,9 +1052,9 @@ class _AuthViewState extends State<AuthView> {
                 onPressed: _busy
                     ? null
                     : () => setState(() {
-                          _isSignup = !_isSignup;
-                          _supplierStep = 0;
-                        }),
+                        _isSignup = !_isSignup;
+                        _supplierStep = 0;
+                      }),
                 child: Text(
                   _isSignup
                       ? 'لديك حساب؟ سجل دخول'
@@ -1167,56 +1168,140 @@ class _AuthViewState extends State<AuthView> {
     }
   }
 
+  String _arabicError(Object e) {
+    final t = e.toString();
+    if (t.contains('permission-denied')) {
+      return 'رفضت قاعدة البيانات حفظ البيانات. حسابك لم يكتمل، جرّب تسجيل الدخول بنفس الإيميل وكلمة المرور لإكمال التسجيل، وإن تكرر الخطأ أخبر الإدارة';
+    }
+    if (t.contains('email-already-in-use')) {
+      return 'هذا الإيميل مسجل من قبل. سجّل الدخول به، أو استخدم «نسيت كلمة المرور» إن نسيتها';
+    }
+    if (t.contains('wrong-password') || t.contains('invalid-credential')) {
+      return 'الإيميل أو كلمة المرور غير صحيحة';
+    }
+    if (t.contains('user-not-found'))
+      return 'لا يوجد حساب بهذا الإيميل، أنشئ حسابًا أولًا';
+    if (t.contains('weak-password'))
+      return 'كلمة المرور ضعيفة، اجعلها 8 أحرف فأكثر';
+    if (t.contains('invalid-email')) return 'اكتب بريدًا إلكترونيًا صحيحًا';
+    if (t.contains('network'))
+      return 'تعذر الاتصال، تحقق من الإنترنت وحاول مرة أخرى';
+    return 'حدث خطأ، حاول مرة أخرى';
+  }
+
+  // إكمال كتابات التسجيل لحساب موجود في Auth (جديد أو محجوز من محاولة فاشلة).
+  // شكل كتابة التاجر مطابق للأصل قبل التحسينات: إنشاء pending بلا مستندات،
+  // ثم تحديث بالمستندات وحالة under_review كما كانت نافذة التوثيق الأصلية.
+  Future<void> _completeSignup(User user, String email) async {
+    final profileRef = db.collection('profiles').doc(user.uid);
+    final existingProfile = await profileRef.get();
+    if (!existingProfile.exists) {
+      await profileRef.set({
+        'email': email,
+        'full_name': _nameCtrl.text.trim(),
+        'role': _role,
+        'phone': cleanPhone(_phoneCtrl.text),
+        'accepted_terms': true,
+        'accepted_terms_at': FieldValue.serverTimestamp(),
+      });
+    }
+    if (_role == 'supplier') {
+      final documents = <String, String>{
+        for (final entry in _docs.entries)
+          if (entry.value != null) entry.key: entry.value!,
+        'activity_type': _activity,
+        if (_activity == 'online') 'channel_link': _linkCtrl.text.trim(),
+      };
+      final mine = await db
+          .collection('suppliers')
+          .where('user_id', isEqualTo: user.uid)
+          .get();
+      final DocumentReference<Map<String, dynamic>> ref;
+      if (mine.docs.isEmpty) {
+        ref = await db.collection('suppliers').add({
+          'user_id': user.uid,
+          'company_name': _companyCtrl.text.trim(),
+          'phone': cleanPhone(_phoneCtrl.text),
+          'status': 'pending',
+        });
+      } else {
+        ref = mine.docs.first.reference;
+      }
+      try {
+        await ref.update({
+          'documents': documents,
+          'status': 'under_review',
+          'submitted_at': FieldValue.serverTimestamp(),
+        });
+        toast('تم إرسال طلبك للمراجعة، وسيبدأ النشر بعد موافقة الإدارة');
+      } catch (e) {
+        // الحساب والمتجر أُنشئا، والمستندات فقط لم تُحفظ: لا نحذف الحساب
+        // ولا نترك المستخدم أمام رسالة مضللة، بل يعيد الإرسال من لوحته.
+        toast(
+          'أُنشئ حسابك ومتجرك، لكن تعذر إرسال مستندات التوثيق. أنت مسجل الدخول الآن، أعد إرسالها من لوحة التاجر، وإن تكرر الخطأ أخبر الإدارة',
+        );
+      }
+    }
+    if (_role == 'buyer') {
+      await _grantWelcomePoints(user.uid, _phoneCtrl.text);
+    }
+    try {
+      await user.sendEmailVerification();
+    } catch (_) {}
+  }
+
   Future<void> _submit() async {
     if (!_validateAccountFields() || !_validateProof()) return;
     final email = _emailCtrl.text.trim();
     final pass = _passCtrl.text;
     setState(() => _busy = true);
+    User? createdUser;
+    bool isNewAccount = false;
     try {
       if (!_isSignup) {
         await auth.signInWithEmailAndPassword(email: email, password: pass);
       } else {
-        final cred = await auth.createUserWithEmailAndPassword(
-          email: email,
-          password: pass,
-        );
-        final user = cred.user;
-        if (user != null) {
-          await db.collection('profiles').doc(user.uid).set({
-            'email': email,
-            'full_name': _nameCtrl.text.trim(),
-            'role': _role,
-            'phone': cleanPhone(_phoneCtrl.text),
-            'accepted_terms': true,
-            'accepted_terms_at': FieldValue.serverTimestamp(),
-          });
-          if (_role == 'supplier') {
-            final documents = <String, String>{
-              for (final entry in _docs.entries)
-                if (entry.value != null) entry.key: entry.value!,
-              'activity_type': _activity,
-              if (_activity == 'online') 'channel_link': _linkCtrl.text.trim(),
-            };
-            await db.collection('suppliers').add({
-              'user_id': user.uid,
-              'company_name': _companyCtrl.text.trim(),
-              'phone': cleanPhone(_phoneCtrl.text),
-              'documents': documents,
-              'status': 'under_review',
-              'submitted_at': FieldValue.serverTimestamp(),
-            });
-            toast('تم إرسال طلبك للمراجعة، وسيبدأ النشر بعد موافقة الإدارة');
-          }
-          if (_role == 'buyer')
-            await _grantWelcomePoints(user.uid, _phoneCtrl.text);
+        try {
+          final cred = await auth.createUserWithEmailAndPassword(
+            email: email,
+            password: pass,
+          );
+          createdUser = cred.user;
+          isNewAccount = true;
+        } on FirebaseAuthException catch (e) {
+          if (e.code != 'email-already-in-use') rethrow;
+          // إيميل محجوز من محاولة سابقة فشلت بعد إنشاء Auth:
+          // إن صحّت كلمة المرور نكمل التسجيل بدل رفضه.
           try {
-            await user.sendEmailVerification();
-          } catch (_) {}
+            final cred = await auth.signInWithEmailAndPassword(
+              email: email,
+              password: pass,
+            );
+            createdUser = cred.user;
+            toast('وجدنا حسابك من محاولة سابقة، نكمل تسجيلك الآن');
+          } catch (_) {
+            toast(
+              'هذا الإيميل مسجل من قبل وكلمة المرور لا تطابقه. سجّل الدخول به أو استخدم «نسيت كلمة المرور»',
+            );
+            return;
+          }
+        }
+        if (createdUser != null) {
+          await _completeSignup(createdUser, email);
         }
       }
       await appData.load();
     } catch (e) {
-      toast('خطأ: $e');
+      // فشلت كتابة أساسية بعد إنشاء حساب Auth جديد: احذفه حتى لا يُحجز
+      // الإيميل ويستطيع العميل إعادة التسجيل من الصفر.
+      if (isNewAccount &&
+          createdUser != null &&
+          auth.currentUser?.uid == createdUser.uid) {
+        try {
+          await createdUser.delete();
+        } catch (_) {}
+      }
+      toast(_arabicError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
