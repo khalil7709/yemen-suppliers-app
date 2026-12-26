@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "924466904394",
+    "project_id": "yamen-papa",
+    "storage_bucket": "yamen-papa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:924466904394:android:ec48bff825232e4d8ad5b3",
+        "android_client_info": {
+          "package_name": "com.khalil.yemensuppliers"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAKhrT3AjOSm2pG31fm9owNyILheFooSK0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
