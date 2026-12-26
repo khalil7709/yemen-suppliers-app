@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'app_data.dart';
 import 'constants.dart';
+import 'shoply_logo_image.dart';
 
 // نقش هندسي إسلامي خفيف يُرسم بالكود (بدون ملفات صور)
 class PatternPainter extends CustomPainter {
@@ -45,20 +46,12 @@ class PatternPainter extends CustomPainter {
   bool shouldRepaint(covariant PatternPainter oldDelegate) => oldDelegate.color != color;
 }
 
-// الشعار: صورة يرفعها الأدمن، أو حرف S ذهبي مؤقتاً
+// الشعار: صورة يرفعها الأدمن، أو رمز شوبلي المعتمد (كيس «ش» الذهبي)
 class ShoplyLogo extends StatelessWidget {
   final double size;
   const ShoplyLogo({super.key, this.size = 44});
 
-  Widget _fallback() => Center(
-        child: ShaderMask(
-          shaderCallback: (r) => const LinearGradient(colors: [kGoldLight, Color(0xFFB8892F)]).createShader(r),
-          child: Text(
-            'S',
-            style: TextStyle(fontSize: size * 0.62, fontWeight: FontWeight.bold, fontFamily: 'serif', color: Colors.white),
-          ),
-        ),
-      );
+  Widget _fallback() => const ShoplyLogoImage();
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +61,7 @@ class ShoplyLogo extends StatelessWidget {
       height: size,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: kPrimaryDark,
         shape: BoxShape.circle,
         border: Border.all(color: kGold, width: 1.5),
       ),
