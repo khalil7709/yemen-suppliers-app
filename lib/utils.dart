@@ -50,19 +50,19 @@ String productStatusLabel(String? s) {
 
 // اختيار صورة من المعرض ورفعها إلى Cloudinary وإرجاع الرابط
 // highQuality: للوثائق والإيصالات (جودة أعلى ليسهل قراءتها)
-Future<String?> uploadImageToCloudinary({bool highQuality = false}) async {
+Future<String?> uploadImageToCloudinary({bool highQuality = false, bool preserveAnimation = false}) async {
   final ImagePicker picker = ImagePicker();
   final XFile? image = await picker.pickImage(
     source: ImageSource.gallery,
-    imageQuality: highQuality ? 92 : 70,
-    maxWidth: highQuality ? 2600 : 1600,
+    imageQuality: preserveAnimation ? null : (highQuality ? 92 : 70),
+    maxWidth: preserveAnimation ? null : (highQuality ? 2600 : 1600),
   );
   if (image == null) return null;
   final bytes = await image.readAsBytes();
   final base64Image = base64Encode(bytes);
   final url = Uri.parse('https://api.cloudinary.com/v1_1/$cloudName/image/upload');
   final response = await http.post(url, body: {
-    'file': 'data:image/jpeg;base64,$base64Image',
+    'file': 'data:${image.mimeType ?? 'image/jpeg'};base64,$base64Image',
     'upload_preset': uploadPreset,
   });
   final data = jsonDecode(response.body);

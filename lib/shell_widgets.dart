@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'app_data.dart';
@@ -70,12 +71,44 @@ class ShoplyLogo extends StatelessWidget {
   }
 }
 
-// الترويسة الخضراء الموحّدة
-class ShoplyHeader extends StatelessWidget {
+// الترويسة الخضراء الموحّدة + مساحة إعلان الإدارة الثابتة
+// إن وُجد إعلان مفعّل يتناوب مع شعار شوبلي الرسمي، وإلا يبقى الشعار ثابتًا.
+// زرا التحديث والجرس يبقيان ظاهرين وشغالين فوق الإعلان دائمًا.
+class ShoplyHeader extends StatefulWidget {
   final int bellCount;
   final VoidCallback onBell;
   final VoidCallback onRefresh;
   const ShoplyHeader({super.key, required this.bellCount, required this.onBell, required this.onRefresh});
+
+  @override
+  State<ShoplyHeader> createState() => _ShoplyHeaderState();
+}
+
+class _ShoplyHeaderState extends State<ShoplyHeader> {
+  bool _showAd = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    final secs = _showAd ? appData.headerAdSeconds : 6;
+    _timer = Timer(Duration(seconds: secs), () {
+      if (!mounted) return;
+      if (appData.headerAdEnabled) setState(() => _showAd = !_showAd);
+      _schedule();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   Widget _circleButton(IconData icon, VoidCallback onTap, {int badge = 0}) {
     return GestureDetector(
@@ -100,45 +133,73 @@ class ShoplyHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      clipBehavior: Clip.antiAlias,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [kPrimaryDark, kPrimary]),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(child: CustomPaint(painter: PatternPainter(Colors.white.withValues(alpha: 0.07)))),
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 16),
-              child: Row(
-                children: [
-                  const ShoplyLogo(size: 46),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return ListenableBuilder(
+      listenable: appData,
+      builder: (context, _) {
+        final adOn = appData.headerAdEnabled;
+        final showingAd = adOn && _showAd;
+        return Container(
+          width: double.infinity,
+          clipBehavior: Clip.antiAlias,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [kPrimaryDark, kPrimary]),
+            borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+          ),
+          child: Stack(
+            children: [
+              Positioned.fill(child: CustomPaint(painter: PatternPainter(Colors.white.withValues(alpha: 0.07)))),
+              if (adOn)
+                Positioned.fill(
+                  child: AnimatedOpacity(
+                    opacity: showingAd ? 1 : 0,
+                    duration: const Duration(milliseconds: 600),
+                    child: Image.network(
+                      appData.headerAdUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
+                  child: Row(
                     children: [
-                      const Text('شوبلي | Shoply', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
-                      Container(
-                        margin: const EdgeInsets.only(top: 2),
-                        padding: const EdgeInsets.only(bottom: 2),
-                        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kGold, width: 1.5))),
-                        child: const Text('سوق الجملة الموثّق', style: TextStyle(color: kGoldLight, fontSize: 11)),
+                      Expanded(
+                        child: AnimatedOpacity(
+                          opacity: showingAd ? 0 : 1,
+                          duration: const Duration(milliseconds: 600),
+                          child: Row(
+                            children: [
+                              const ShoplyLogo(size: 50),
+                              const SizedBox(width: 10),
+                              Flexible(child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('شوبلي | Shoply', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
+                                  Container(
+                                    margin: const EdgeInsets.only(top: 2),
+                                    padding: const EdgeInsets.only(bottom: 2),
+                                    decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kGold, width: 1.5))),
+                                    child: const Text('سوق الجملة الموثّق', style: TextStyle(color: kGoldLight, fontSize: 11)),
+                                  ),
+                                ],
+                              )),
+                            ],
+                          ),
+                        ),
                       ),
+                      _circleButton(Icons.refresh, widget.onRefresh),
+                      _circleButton(Icons.notifications_none, widget.onBell, badge: widget.bellCount),
                     ],
                   ),
-                  const Spacer(),
-                  _circleButton(Icons.refresh, onRefresh),
-                  _circleButton(Icons.notifications_none, onBell, badge: bellCount),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

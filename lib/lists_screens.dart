@@ -38,11 +38,15 @@ Widget storeTile(BuildContext context, Json s) {
           Container(
             padding: const EdgeInsets.all(2.5),
             decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: kGold, width: 1.6)),
-            child: CircleAvatar(
-              radius: 28,
-              backgroundColor: Colors.white,
-              backgroundImage: logo.isNotEmpty ? NetworkImage(logo) : null,
-              child: logo.isEmpty ? const Icon(Icons.storefront, color: kPrimary) : null,
+            child: ClipOval(
+              child: SizedBox(
+                width: 56,
+                height: 56,
+                child: logo.isNotEmpty
+                    ? Image.network(logo, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const ColoredBox(color: kCream, child: Icon(Icons.storefront, color: kPrimary)))
+                    : const ColoredBox(color: kCream, child: Icon(Icons.storefront, color: kPrimary)),
+              ),
             ),
           ),
           const SizedBox(height: 5),
@@ -66,7 +70,7 @@ class StoresScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shops = appData.stores.where((s) => (s['company_name'] ?? '').toString().isNotEmpty).toList();
+    final shops = appData.uniqueStores;
     return Scaffold(
       appBar: AppBar(title: const Text('المتاجر الموثّقة')),
       body: shops.isEmpty

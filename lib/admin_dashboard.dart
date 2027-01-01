@@ -86,6 +86,7 @@ class AdminDashboard extends StatelessWidget {
           QuickTile(icon: Icons.settings_outlined, color: Colors.blueGrey, label: 'إعدادات المنصة', onTap: () => showSettingsDialog(context)),
           QuickTile(icon: Icons.description_outlined, color: Colors.teal, label: 'الشروط والخصوصية', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LegalScreen()))),
           QuickTile(icon: Icons.image_outlined, color: Colors.deepPurple, label: 'شعار التطبيق', onTap: uploadAppLogo),
+          QuickTile(icon: Icons.campaign_outlined, color: Colors.deepOrange, label: 'إعلان الهيدر', onTap: () => showHeaderAdDialog(context)),
         ]),
         SectionHeader(
           title: 'طلبات توثيق بانتظارك',

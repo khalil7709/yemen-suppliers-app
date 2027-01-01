@@ -6,6 +6,9 @@ import 'package:shoply_app/admin_dialogs.dart';
 import 'package:shoply_app/auth_screen.dart';
 import 'package:shoply_app/supplier_dialogs.dart';
 import 'package:shoply_app/utils.dart';
+import 'package:shoply_app/app_data.dart';
+import 'package:shoply_app/legal_screen.dart';
+import 'package:shoply_app/shell_widgets.dart';
 
 Widget app(Widget home) => MaterialApp(
       scaffoldMessengerKey: messengerKey,
@@ -235,4 +238,25 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('فتح التوثيق'), findsOneWidget);
   });
+  testWidgets('header buttons work and branding shows without ad', (t) async {
+    appData.settings = {};
+    var refreshed = false;
+    var belled = false;
+    await pumpAuth(t, ShoplyHeader(bellCount: 2, onRefresh: () => refreshed = true, onBell: () => belled = true));
+    expect(find.text('شوبلي | Shoply'), findsOneWidget);
+    await t.tap(find.byIcon(Icons.refresh));
+    await t.tap(find.byIcon(Icons.notifications_none));
+    await t.pump();
+    expect(refreshed, isTrue);
+    expect(belled, isTrue);
+  });
+
+  testWidgets('legal screen shows corrected terms', (t) async {
+    await pumpAuth(t, const LegalScreen());
+    expect(find.textContaining('لا اشتراك سنوي'), findsWidgets);
+    await t.scrollUntilVisible(find.textContaining('الضمان الاختياري'), 300);
+    expect(find.textContaining('الضمان الاختياري'), findsWidgets);
+    expect(find.textContaining('دفع رسوم الاشتراك السنوي'), findsNothing);
+  });
+
 }
