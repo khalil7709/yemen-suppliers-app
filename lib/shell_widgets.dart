@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'app_data.dart';
 import 'constants.dart';
+import 'header_ads.dart';
 import 'shoply_logo_image.dart';
 
 // نقش هندسي إسلامي خفيف يُرسم بالكود (بدون ملفات صور)
@@ -86,6 +87,7 @@ class ShoplyHeader extends StatefulWidget {
 
 class _ShoplyHeaderState extends State<ShoplyHeader> {
   bool _showAd = false;
+  String? _currentAdId;
   Timer? _timer;
 
   @override
@@ -94,12 +96,27 @@ class _ShoplyHeaderState extends State<ShoplyHeader> {
     _schedule();
   }
 
+  // التناوب: إعلان شغال بمدته، ثم شعار شوبلي 6 ثوانٍ، ثم الإعلان التالي.
   void _schedule() {
     _timer?.cancel();
-    final secs = _showAd ? appData.headerAdSeconds : 6;
+    final active = appData.activeHeaderAdsNow;
+    HeaderAd? current;
+    for (final a in active) {
+      if (a.id == _currentAdId) current = a;
+    }
+    final secs = (_showAd && current != null) ? current.seconds : 6;
     _timer = Timer(Duration(seconds: secs), () {
       if (!mounted) return;
-      if (appData.headerAdEnabled) setState(() => _showAd = !_showAd);
+      final act = appData.activeHeaderAdsNow;
+      setState(() {
+        if (_showAd || act.isEmpty) {
+          _showAd = false;
+        } else {
+          final next = nextHeaderAd(act, _currentAdId);
+          _currentAdId = next?.id;
+          _showAd = next != null;
+        }
+      });
       _schedule();
     });
   }
@@ -136,8 +153,12 @@ class _ShoplyHeaderState extends State<ShoplyHeader> {
     return ListenableBuilder(
       listenable: appData,
       builder: (context, _) {
-        final adOn = appData.headerAdEnabled;
-        final showingAd = adOn && _showAd;
+        final active = appData.activeHeaderAdsNow;
+        HeaderAd? currentAd;
+        for (final a in active) {
+          if (a.id == _currentAdId) currentAd = a;
+        }
+        final showingAd = _showAd && currentAd != null;
         return Container(
           width: double.infinity,
           clipBehavior: Clip.antiAlias,
@@ -148,13 +169,13 @@ class _ShoplyHeaderState extends State<ShoplyHeader> {
           child: Stack(
             children: [
               Positioned.fill(child: CustomPaint(painter: PatternPainter(Colors.white.withValues(alpha: 0.07)))),
-              if (adOn)
+              if (currentAd != null)
                 Positioned.fill(
                   child: AnimatedOpacity(
                     opacity: showingAd ? 1 : 0,
                     duration: const Duration(milliseconds: 600),
                     child: Image.network(
-                      appData.headerAdUrl,
+                      currentAd.url,
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                     ),

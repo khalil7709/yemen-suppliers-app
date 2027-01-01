@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'app_data.dart';
 import 'constants.dart';
+import 'header_ads.dart';
 import 'notifications_screen.dart';
 import 'shell_widgets.dart';
 import 'ui_widgets.dart';
@@ -1096,133 +1097,202 @@ Future<void> uploadCategoryImage(String category) async {
   }
 }
 
-// ---------- إعلان الإدارة الثابت في الهيدر ----------
-// حقلان اختياريان في مستند settings/app: header_ad_url و header_ad_enabled.
-// الكتابة بنفس شكل إعدادات المنصة الحالية (set مع merge).
-Future<void> _saveHeaderAd({String? url, bool? enabled, int? seconds}) async {
+// ---------- إعلانات الإدارة الثابتة في الهيدر ----------
+// قائمة محفوظة في مستند settings/app تحت header_ads، بنفس شكل كتابة
+// إعدادات المنصة الحالية (set مع merge). عند أول حفظ تُفرَّغ حقول الإعلان
+// الواحد القديم حتى لا يتكرر. التحكم كامل من لوحة الأدمن فقط.
+Future<void> _saveHeaderAds(List<HeaderAd> ads) async {
   await db.collection('settings').doc('app').set({
-    if (url != null) 'header_ad_url': url,
-    if (enabled != null) 'header_ad_enabled': enabled,
-    if (seconds != null) 'header_ad_seconds': seconds,
+    'header_ads': ads.map((a) => a.toMap()).toList(),
+    'header_ad_url': '',
+    'header_ad_enabled': false,
     'updated_at': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
   await appData.load();
 }
 
 void showHeaderAdDialog(BuildContext context) {
-  final secCtrl = TextEditingController(text: '${appData.headerAdSeconds}');
   showDialog(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDlg) {
-        final url = appData.headerAdUrl;
-        final enabled = appData.settings['header_ad_enabled'] == true;
-        return AlertDialog(
-          title: const Text('إعلان الهيدر'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'مساحة ثابتة في الشريط العلوي تظهر في كل الصفحات، وتتناوب مع شعار شوبلي الرسمي. ارفع صورة ثابتة أو متحركة (GIF)، ويفضّل مقاسًا عريضًا مثل 1200×300.',
-                  style: TextStyle(fontSize: 12.5, height: 1.5),
+        final ads = appData.headerAds;
+        final now = DateTime.now();
+
+        Future<void> save(List<HeaderAd> next, String okMsg) async {
+          try {
+            await _saveHeaderAds(next);
+            setDlg(() {});
+            toast(okMsg);
+          } catch (e) {
+            toast('تعذر الحفظ: $e');
+          }
+        }
+
+        Future<void> editAd(HeaderAd? existing) async {
+          final secCtrl = TextEditingController(text: '${existing?.seconds ?? 6}');
+          final dayCtrl = TextEditingController(text: '${existing?.days == 0 ? 1 : existing?.days ?? 1}');
+          var url = existing?.url ?? '';
+          await showDialog(
+            context: ctx,
+            builder: (ectx) => StatefulBuilder(
+              builder: (ectx, setEdit) => AlertDialog(
+                title: Text(existing == null ? 'إضافة إعلان هيدر' : 'تعديل إعلان الهيدر'),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (url.isNotEmpty)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.network(url, height: 80, fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const SizedBox(height: 80, child: Center(child: Icon(Icons.broken_image, color: Colors.grey)))),
+                        )
+                      else
+                        const Text('ارفع صورة ثابتة أو متحركة (GIF)، ويفضّل مقاسًا عريضًا مثل 1200×300.'),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.upload),
+                        label: Text(url.isEmpty ? 'رفع صورة الإعلان' : 'تبديل الصورة'),
+                        onPressed: () async {
+                          try {
+                            final newUrl = await uploadImageToCloudinary(preserveAnimation: true);
+                            if (newUrl != null) setEdit(() => url = newUrl);
+                          } catch (e) {
+                            toast('تعذر رفع الصورة: $e');
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        const Expanded(child: Text('مدة الظهور (ثوانٍ)')),
+                        SizedBox(width: 70, child: TextField(controller: secCtrl, keyboardType: TextInputType.number, textAlign: TextAlign.center, decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true))),
+                      ]),
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        const Expanded(child: Text('مدة الحملة (أيام)')),
+                        SizedBox(width: 70, child: TextField(controller: dayCtrl, keyboardType: TextInputType.number, textAlign: TextAlign.center, decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true))),
+                      ]),
+                      const SizedBox(height: 6),
+                      const Text('بعد انتهاء الأيام يقف الإعلان وحده. التعديل يبدأ مدة الحملة من الآن.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                if (url.isNotEmpty)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.network(url, height: 90, fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const SizedBox(height: 90, child: Center(child: Icon(Icons.broken_image, color: Colors.grey)))),
-                  )
-                else
-                  const Text('لا يوجد إعلان مرفوع بعد، ويظهر شعار شوبلي ثابتًا.'),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    const Expanded(child: Text('مدة ظهور الإعلان (ثوانٍ)', style: TextStyle(fontWeight: FontWeight.bold))),
-                    SizedBox(
-                      width: 70,
-                      child: TextField(
-                        controller: secCtrl,
-                        keyboardType: TextInputType.number,
-                        textAlign: TextAlign.center,
-                        decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(ectx), child: const Text('إلغاء')),
+                  ElevatedButton(
+                    onPressed: () async {
+                      final secs = int.tryParse(normalizeDigits(secCtrl.text.trim()));
+                      final days = int.tryParse(normalizeDigits(dayCtrl.text.trim()));
+                      if (url.isEmpty) {
+                        toast('ارفع صورة الإعلان أولًا');
+                        return;
+                      }
+                      if (secs == null || secs < 2 || secs > 30) {
+                        toast('مدة الظهور بين 2 و 30 ثانية');
+                        return;
+                      }
+                      if (days == null || days < 1 || days > 365) {
+                        toast('مدة الحملة بين 1 و 365 يومًا');
+                        return;
+                      }
+                      final nowMs = DateTime.now().millisecondsSinceEpoch;
+                      final ad = HeaderAd(
+                        id: existing?.id ?? 'ad_$nowMs',
+                        url: url,
+                        seconds: secs,
+                        days: days,
+                        enabled: existing?.enabled ?? true,
+                        createdAtMs: existing?.createdAtMs ?? nowMs,
+                        endsAtMs: nowMs + days * 24 * 60 * 60 * 1000,
+                      );
+                      final next = existing == null
+                          ? [...ads, ad]
+                          : ads.map((a) => a.id == ad.id ? ad : a).toList();
+                      Navigator.pop(ectx);
+                      await save(next, existing == null ? 'تمت إضافة الإعلان' : 'تم تعديل الإعلان');
+                    },
+                    child: const Text('حفظ الإعلان'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return AlertDialog(
+          title: const Text('إعلانات الهيدر'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'مساحة ثابتة في الشريط العلوي تظهر في كل الصفحات. الإعلانات الشغالة تتناوب مع شعار شوبلي الرسمي، وكل إعلان محفوظ بمدة ظهوره وأيام حملته.',
+                    style: TextStyle(fontSize: 12.5, height: 1.5),
+                  ),
+                  const SizedBox(height: 12),
+                  if (ads.isEmpty)
+                    const Text('لا توجد إعلانات محفوظة بعد، ويظهر شعار شوبلي ثابتًا.'),
+                  for (final ad in ads)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.network(ad.url, height: 70, fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const SizedBox(height: 70, child: Center(child: Icon(Icons.broken_image, color: Colors.grey)))),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'الظهور ${ad.seconds} ثوانٍ • الحملة ${ad.days == 0 ? 'بلا انتهاء' : '${ad.days} يوم'} • ${ad.remainingLabel(now)}${ad.enabled ? '' : ' • موقوف'}',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                            ),
+                            Row(children: [
+                              const Expanded(child: Text('تفعيل')),
+                              Switch(
+                                value: ad.enabled && !ad.isExpiredAt(now),
+                                activeThumbColor: kPrimary,
+                                onChanged: (v) => save(
+                                  ads.map((a) => a.id == ad.id ? a.copyWith(enabled: v) : a).toList(),
+                                  v ? 'تم تفعيل الإعلان' : 'تم إيقاف الإعلان',
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.edit_outlined),
+                                tooltip: 'تعديل الإعلان',
+                                onPressed: () => editAd(ad),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                                tooltip: 'حذف الإعلان',
+                                onPressed: () => save(
+                                  ads.where((a) => a.id != ad.id).toList(),
+                                  'تم حذف الإعلان',
+                                ),
+                              ),
+                            ]),
+                          ],
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: () async {
-                        final secs = int.tryParse(normalizeDigits(secCtrl.text.trim()));
-                        if (secs == null || secs < 2 || secs > 30) {
-                          toast('اكتب مدة بين 2 و 30 ثانية');
-                          return;
-                        }
-                        try {
-                          await _saveHeaderAd(seconds: secs);
-                          setDlg(() {});
-                          toast('تم حفظ مدة ظهور الإعلان');
-                        } catch (e) {
-                          toast('تعذر الحفظ: $e');
-                        }
-                      },
-                      child: const Text('حفظ المدة'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Expanded(child: Text('تفعيل الإعلان', style: TextStyle(fontWeight: FontWeight.bold))),
-                    Switch(
-                      value: enabled && url.isNotEmpty,
-                      activeThumbColor: kPrimary,
-                      onChanged: url.isEmpty
-                          ? null
-                          : (v) async {
-                              try {
-                                await _saveHeaderAd(enabled: v);
-                                setDlg(() {});
-                                toast(v ? 'تم تفعيل إعلان الهيدر' : 'تم إيقاف إعلان الهيدر');
-                              } catch (e) {
-                                toast('تعذر الحفظ: $e');
-                              }
-                            },
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
-            if (url.isNotEmpty)
-              TextButton(
-                onPressed: () async {
-                  try {
-                    await _saveHeaderAd(url: '', enabled: false);
-                    setDlg(() {});
-                    toast('تم حذف إعلان الهيدر');
-                  } catch (e) {
-                    toast('تعذر الحذف: $e');
-                  }
-                },
-                child: const Text('حذف الإعلان', style: TextStyle(color: Colors.red)),
-              ),
             ElevatedButton.icon(
-              icon: const Icon(Icons.upload),
-              label: Text(url.isEmpty ? 'رفع إعلان' : 'تبديل الإعلان'),
-              onPressed: () async {
-                try {
-                  final newUrl = await uploadImageToCloudinary(preserveAnimation: true);
-                  if (newUrl == null) return;
-                  await _saveHeaderAd(url: newUrl, enabled: true);
-                  setDlg(() {});
-                  toast('تم رفع إعلان الهيدر وتفعيله');
-                } catch (e) {
-                  toast('تعذر رفع الإعلان: $e');
-                }
-              },
+              icon: const Icon(Icons.add),
+              label: const Text('إضافة إعلان'),
+              onPressed: () => editAd(null),
             ),
           ],
         );

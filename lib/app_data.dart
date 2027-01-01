@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'constants.dart';
+import 'header_ads.dart';
 import 'utils.dart';
 
 // حالة التطبيق المشتركة: كل الشاشات تقرأ منها
@@ -86,13 +87,10 @@ class AppData extends ChangeNotifier {
 
   String get logoUrl => (settings['logo_url'] ?? '').toString();
 
-  // إعلان الإدارة الثابت في الهيدر (حقلان اختياريان في مستند الإعدادات)
-  String get headerAdUrl => (settings['header_ad_url'] ?? '').toString();
-  bool get headerAdEnabled => settings['header_ad_enabled'] == true && headerAdUrl.isNotEmpty;
-  int get headerAdSeconds {
-    final v = settings['header_ad_seconds'];
-    return v is num ? v.toInt().clamp(2, 30).toInt() : 6;
-  }
+  // إعلانات الإدارة الثابتة في الهيدر: قائمة محفوظة في مستند الإعدادات
+  // تحت header_ads، مع قراءة الإعلان الواحد القديم إن لم توجد قائمة بعد.
+  List<HeaderAd> get headerAds => parseHeaderAds(settings);
+  List<HeaderAd> get activeHeaderAdsNow => activeHeaderAds(headerAds, DateTime.now());
 
   // متاجر بلا تكرار في العرض (نفس المستند أو نفس الاسم)
   List<Json> get uniqueStores {
