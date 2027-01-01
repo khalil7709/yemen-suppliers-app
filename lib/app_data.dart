@@ -86,6 +86,31 @@ class AppData extends ChangeNotifier {
 
   String get logoUrl => (settings['logo_url'] ?? '').toString();
 
+  // إعلان الإدارة الثابت في الهيدر (حقلان اختياريان في مستند الإعدادات)
+  String get headerAdUrl => (settings['header_ad_url'] ?? '').toString();
+  bool get headerAdEnabled => settings['header_ad_enabled'] == true && headerAdUrl.isNotEmpty;
+  int get headerAdSeconds {
+    final v = settings['header_ad_seconds'];
+    return v is num ? v.toInt().clamp(2, 30).toInt() : 6;
+  }
+
+  // متاجر بلا تكرار في العرض (نفس المستند أو نفس الاسم)
+  List<Json> get uniqueStores {
+    final seen = <String>{};
+    final out = <Json>[];
+    for (final s in stores) {
+      final name = (s['company_name'] ?? '').toString().trim();
+      if (name.isEmpty) continue;
+      final key = '${s['id']}|${name.toLowerCase()}';
+      final nameKey = 'name:${name.toLowerCase()}';
+      if (seen.contains(key) || seen.contains(nameKey)) continue;
+      seen.add(key);
+      seen.add(nameKey);
+      out.add(s);
+    }
+    return out;
+  }
+
   String categoryImage(String cat) {
     final m = settings['category_images'];
     return m is Map ? (m[cat] ?? '').toString() : '';

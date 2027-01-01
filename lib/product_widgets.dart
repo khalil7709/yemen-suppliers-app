@@ -4,6 +4,29 @@ import 'utils.dart';
 import 'chat_screens.dart';
 import 'deals_service.dart';
 import 'store_screen.dart';
+import 'shoply_logo_image.dart';
+
+// بديل محترم عند فقد صورة المنتج: هوية شوبلي بدل شعار Flutter أو مربع رمادي
+class ImageFallback extends StatelessWidget {
+  const ImageFallback({super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [kPrimaryDark, kPrimary]),
+        ),
+        child: const Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(width: 54, height: 54, child: ShoplyLogoImage()),
+              SizedBox(height: 4),
+              Text('شوبلي | Shoply', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+            ],
+          ),
+        ),
+      );
+}
 
 class ProductCard extends StatelessWidget {
   final Json product;
@@ -33,12 +56,9 @@ class ProductCard extends StatelessWidget {
                       img,
                       width: double.infinity,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image, color: Colors.grey)),
+                      errorBuilder: (_, __, ___) => const ImageFallback(),
                     )
-                  : Container(
-                      color: Colors.grey[200],
-                      child: const Center(child: Icon(Icons.image, size: 40, color: Colors.grey)),
-                    ),
+                  : const ImageFallback(),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
@@ -117,7 +137,7 @@ void showProductDetails(BuildContext context, Json p, {bool showStoreButton = tr
             if (img.isNotEmpty)
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.network(img, height: 200, fit: BoxFit.contain),
+                child: Image.network(img, height: 200, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox(height: 200, child: ImageFallback())),
               ),
             const SizedBox(height: 12),
             Text((p['title'] ?? '').toString(), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: kPrimary)),

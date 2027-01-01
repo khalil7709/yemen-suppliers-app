@@ -83,8 +83,8 @@ class _HomeTabState extends State<HomeTab> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _trust(Icons.shield_outlined, 'شراء بالضمان', 'حماية كاملة لطلبك'),
-            _trust(Icons.verified_outlined, 'تاجر موثّق', 'هوية وسجل تجاري موثّقان'),
+            _trust(Icons.shield_outlined, 'شراء بالضمان', 'ضمان اختياري عند الاتفاق'),
+            _trust(Icons.verified_outlined, 'تاجر موثّق', 'هوية وإثبات نشاط موثّقان'),
             _trust(Icons.local_shipping_outlined, 'شحن للمحافظات', 'حسب التاجر'),
           ],
         ),
@@ -182,7 +182,7 @@ class _HomeTabState extends State<HomeTab> {
       }
 
       // متاجر موثّقة
-      final shops = appData.stores.where((s) => (s['company_name'] ?? '').toString().isNotEmpty).toList();
+      final shops = appData.uniqueStores;
       if (shops.isNotEmpty) {
         children.add(SectionHeader(
           title: 'متاجر موثّقة',
